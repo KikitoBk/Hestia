@@ -88,7 +88,7 @@ export function parseWhen(input: string): string {
     const d = found && parseOne(found[1]!);
     if (d) return sign + d;
   }
-  if ((m = s.match(/^entre (.+) et (.+)$/) ?? s.match(/^(\d{4})\s*[-/–]\s*(\d{4})$/))) {
+  if ((m = s.match(/^(?:entre|du|de|d') ?(.+?) (?:et|au|a|jusqu'au|jusqu'en) (.+)$/) ?? s.match(/^(\d{4})\s*[-/–]\s*(\d{4})$/))) {
     const a = parseOne(m[1]!);
     const b = parseOne(m[2]!);
     if (a && b) return a <= b ? `${a}/${b}` : `${b}/${a}`;
@@ -138,4 +138,42 @@ export function whenKey(when: string): string {
   if (when.startsWith('"')) return String(yearOf(when) ?? 9998);
   const d = when.replace(/^[~<>]/, '').split('/')[0]!;
   return when.startsWith('<') ? `${d}-` : when.startsWith('>') ? `${d}-99` : d;
+}
+
+/** Days since 1970, whatever the year. */
+export function dayNumber(year: number, month = 1, day = 1): number {
+  const d = new Date(0);
+  d.setUTCFullYear(year, month - 1, day);
+  return Math.round(d.getTime() / 86_400_000);
+}
+export function dayText(n: number): string {
+  const d = new Date(Math.round(n) * 86_400_000);
+  return writeDay(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()) ?? '';
+}
+/** First and last day a date may stand for; null when it says nothing. */
+export function whenSpan(when: string): [number, number] | null {
+  if (when.startsWith('"') || !when) {
+    const y = yearOf(when);
+    return y ? [dayNumber(y), dayNumber(y, 12, 31)] : null;
+  }
+  const one = (d: string): [number, number] => {
+    const [y, m, day] = d.split('-').map(Number) as [number, number?, number?];
+    return [dayNumber(y, m ?? 1, day ?? 1), dayNumber(y, m ?? 12, day ?? daysIn(y, m ?? 12))];
+  };
+  const [a, b] = when.replace(/^[~<>]/, '').split('/');
+  const from = one(a!);
+  if (when.startsWith('<')) return [from[0], from[0]];
+  if (when.startsWith('>')) return [from[1], from[1]];
+  return b ? [from[0], one(b)[1]] : from;
+}
+
+/** For a stay: "du 3 au 12 mai 1915" where formatWhen says "entre… et…". */
+export function formatStay(when: string): string {
+  const [a, b] = /^\d/.test(when) ? when.split('/') : [];
+  if (!a || !b) return formatWhen(when);
+  const full = (d: string) => d.split('-').length === 3;
+  const [from, to] = [formatOne(a), formatOne(b)];
+  if (!full(a) || !full(b)) return `de ${from} à ${to}`;
+  const short = a.slice(0, 7) === b.slice(0, 7) ? from.split(' ')[0]! : a.slice(0, 4) === b.slice(0, 4) ? from.replace(/ \d+$/, '') : from;
+  return `du ${short} au ${to}`;
 }

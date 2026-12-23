@@ -163,6 +163,7 @@ export function removePerson(draft: Draft, id: Id): void {
   const origins = kin.origins(id);
   const unions = kin.unionsOf(id);
   dropItems(draft, kin, id);
+  for (const j of kin.journeysOf(id)) removeJourney(draft, j.id);
   for (const l of origins) {
     dropItems(draft, kin, l.id);
     draft.drop(l.id);
@@ -187,4 +188,10 @@ export function removeChildLink(draft: Draft, id: Id): void {
   dropItems(draft, kin, id);
   draft.drop(id);
   tidyUnion(draft, l.union);
+}
+
+/** Deletes a journey and its documents. */
+export function removeJourney(draft: Draft, id: Id): void {
+  dropItems(draft, readKin(draft.now()), id);
+  draft.drop(id);
 }

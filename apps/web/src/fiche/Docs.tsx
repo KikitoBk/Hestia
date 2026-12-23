@@ -332,7 +332,7 @@ function toBoard(item: Item) {
   const { kin } = useStore.getState();
   const top = outermost(kin, item);
   const link = kin.unions.flatMap((u) => kin.childrenOf(u.id)).find((l) => l.id === top.target);
-  const who = top.spot?.near ?? kin.person(top.target)?.id ?? kin.union(top.target)?.partners[0] ?? link?.child;
+  const who = top.spot?.near ?? kin.person(top.target)?.id ?? kin.union(top.target)?.partners[0] ?? link?.child ?? kin.journey(top.target)?.person;
   const at = (who && board.layout.people.get(who)) || (top.spot ? { x: 0, y: 0 } : board.middle());
   const size = sizeOf(item);
   const box = top.spot ? { x: at.x + top.spot.x + top.spot.w + 20, y: at.y + top.spot.y, ...size } : { x: at.x, y: at.y - size.h - 24, ...size };

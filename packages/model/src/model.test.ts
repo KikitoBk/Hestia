@@ -417,3 +417,176 @@ describe('sample', () => {
     expect(kin.people).toHaveLength(21);
   });
 });
+
+describe('the map', () => {
+  const list = (text: string) => M.readSteps(text).map((s) => [s.date, s.place, s.text]);
+
+  it('reads the lists people find about a regiment', () => {
+    expect(list(`1914
+Août
+- 22 : [Leernes (Belgique)](https://example.org/x)
+- 23 : Fontaine-Valmont (Belgique)
+1915
+- Janvier 1915 : Berry au Bac (02)
+- Mars 1915 :Saint-Pol-sur-Ternoise (Pas-de-Calais)
+- Décembre 1917 - Grugies (02)`)).toEqual([
+      ['1914-08-22', 'Leernes (Belgique)', ''],
+      ['1914-08-23', 'Fontaine-Valmont (Belgique)', ''],
+      ['1915-01', 'Berry au Bac (02)', ''],
+      ['1915-03', 'Saint-Pol-sur-Ternoise (Pas-de-Calais)', ''],
+      ['1917-12', 'Grugies (02)', ''],
+    ]);
+  });
+  it.each<[string, Array<[string, string, string]>]>([
+    ['22 août 1914 : Leernes (Belgique), premiers combats', [['1914-08-22', 'Leernes (Belgique)', 'premiers combats']]],
+    ['du 3 au 12 mai 1915 - Berry-au-Bac (02)', [['1915-05-03/1915-05-12', 'Berry-au-Bac (02)', '']]],
+    ['Du 28 août au 2 septembre 1914 : Guise', [['1914-08-28/1914-09-02', 'Guise', '']]],
+    ['de mars à juin 1916 : Fort de Vaux, blessé au bras', [['1916-03/1916-06', 'Fort de Vaux', 'blessé au bras']]],
+    ['Le 1er septembre 1914, à Verdun — garde du fort', [['1914-09-01', 'Verdun', 'garde du fort']]],
+    ['12/03/16 ; Ornes ; relève', [['1916-03-12', 'Ornes', 'relève']]],
+    ['Date\tLieu\tNote\n2/8/1914\tPoitiers\tmobilisé\n5/8/1914\tToul\t', [['1914-08-02', 'Poitiers', 'mobilisé'], ['1914-08-05', 'Toul', '']]],
+    ['2/8/1914;10/8/1914;Poitiers;caserne', [['1914-08-02/1914-08-10', 'Poitiers', 'caserne']]],
+    ['1916-02-21 Verdun', []],
+    ['Verdun, 21 février 1916', [['1916-02-21', 'Verdun', '']]],
+    ['Poitiers, Vienne, France', [['', 'Poitiers, Vienne, France', '']]],
+    ['2 bataillons à Verdun', [['', '2 bataillons à Verdun', '']]],
+    ['12 mars 1915 : Ornes\nLe régiment passe la nuit dans la carrière.\n15 mars : Verdun', [['1915-03-12', 'Ornes', 'Le régiment passe la nuit dans la carrière.'], ['1915-03-15', 'Verdun', '']]],
+    ['22 août 1914\nCharleroi\n24 août 1914\nPhilippeville', [['1914-08-22', 'Charleroi', ''], ['1914-08-24', 'Philippeville', '']]],
+    ['1914[modifier | modifier le code]\nAoût [modifier]\n22 : Leernes (Belgique)', [['1914-08-22', 'Leernes (Belgique)', '']]],
+    ['30 décembre 1914 : Arras\n3 janvier : Lens', [['1914-12-30', 'Arras', ''], ['1915-01-03', 'Lens', '']]],
+    ['', []],
+  ])('reads %j', (text, want) => {
+    if (want.length || !text) expect(list(text)).toEqual(want);
+    else expect(list(text)).toEqual([['1916-02-21', 'Verdun', '']]);
+  });
+  it('writes a list it can read again', () => {
+    const steps = M.readSteps('22 août 1914 : Leernes (Belgique), premiers combats\ndu 3 au 12 mai 1915 : Berry-au-Bac (02)\n1916 : Verdun\nde mars à juin 1917 : Craonne');
+    expect(M.writeSteps(steps)).toContain('du 3 au 12 mai 1915 : Berry-au-Bac (02)');
+    expect(list(M.writeSteps(steps))).toEqual(steps.map((s) => [s.date, s.place, s.text]));
+  });
+
+  it('knows what the name of a place says', () => {
+    expect(M.readPlace('Poitiers, 86194, Vienne, Poitou-Charentes, FRANCE')).toEqual({ name: 'Poitiers', dept: '86', country: 'FR', hints: ['poitou-charentes'] });
+    expect(M.readPlace('Grugies (02)')).toMatchObject({ name: 'Grugies', dept: '02', country: 'FR' });
+    expect(M.readPlace('Leernes (Belgique)')).toMatchObject({ name: 'Leernes', dept: '', country: 'BE' });
+    expect(M.readPlace('Paris 14e')).toMatchObject({ name: 'Paris' });
+    expect(M.readPlace('Bruay, Pas-de-Calais')).toMatchObject({ name: 'Bruay', dept: '62' });
+    expect(M.placeId('Berry-au-Bac (02)')).toBe(M.placeId('berry au bac, 02'));
+    expect(M.placeId('  ')).toBe('');
+    expect(M.shortPlace('Leernes (Belgique)')).toBe('Leernes');
+  });
+  it('picks the place meant, and says when it is a guess', () => {
+    const c = (name: string, dept: string, population: number, lat = 48, lon = 2): M.Candidate => ({ name, dept, country: 'FR', area: [], label: dept, population, lat, lon });
+    const denis = [c('Saint-Denis', '974', 155634, -20.9, 55.4), c('Saint-Denis', '93', 149077, 48.9, 2.4), c('Saint-Denis', '11', 523, 43.4, 2.2), c('Saint-Denis-en-Val', '45', 7766)];
+    expect(M.choosePlace(M.readPlace('Saint-Denis (11)'), denis)).toMatchObject({ place: { dept: '11' }, unsure: false });
+    expect(M.choosePlace(M.readPlace('Saint-Denis'), denis)?.unsure).toBe(true);
+    expect(M.choosePlace(M.readPlace('Saint-Denis'), denis, { lat: 48.8, lon: 2.3 })?.place.dept).toBe('93');
+    expect(M.choosePlace(M.readPlace('St Denis (Seine-Saint-Denis)'), denis)?.place.dept).toBe('93');
+    expect(M.choosePlace(M.readPlace('Saint-Denis (Belgique)'), denis)).toBeNull();
+    expect(M.choosePlace(M.readPlace('Leernes'), [c('Lerné', '37', 351)])).toBeNull();
+    expect(M.choosePlace(M.readPlace('Nantes'), [c('Nantes', '44', 320000), c('Nantes-en-Ratier', '38', 400, 44.9, 5.8)])).toMatchObject({ place: { dept: '44' }, unsure: false });
+    const maixent = [c('Saint-Maixent', '72', 700), c('Saint-Maixent-l’École', '79', 7000, 46.4, -0.2)];
+    expect(M.choosePlace(M.readPlace('Saint-Maixent'), maixent)?.unsure).toBe(true);
+    expect(M.choosePlace(M.readPlace('Saint-Maixent (72)'), maixent)?.unsure).toBe(false);
+    expect(M.choosePlace(M.readPlace('Douaumont'), [c('Douaumont-Vaux', '55', 81)])).toMatchObject({ unsure: true });
+  });
+
+  const here = (lat: number, lon = 0) => ({ lat, lon });
+  const go = (...dates: string[]) => M.schedule(dates.map((date, i) => ({ date, i })), (s) => here(s.i));
+  it('stands where the dates say, and moves in between', () => {
+    const day = (s: string) => M.whenSpan(s)![0];
+    const stops = go('1914-08-02', '1914-08-10/1914-08-20', '1914-08-30');
+    expect(M.standAt(stops, day('1914-08-02') - 50)).toMatchObject({ stop: 0, part: 0 });
+    expect(M.standAt(stops, day('1914-08-15'))).toMatchObject({ stop: 1, part: 0, at: here(1) });
+    expect(M.standAt(stops, day('1914-08-25'))!.at.lat).toBeCloseTo(1.5);
+    expect(M.standAt(stops, day('1914-08-30') + 99)).toMatchObject({ stop: 2, at: here(2) });
+  });
+  it('keeps time going forward whatever the dates are', () => {
+    let seed = 7;
+    const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let round = 0; round < 400; round++) {
+      const dates = Array.from({ length: 1 + rnd(9) }, () => {
+        const y = 1914 + rnd(3);
+        const m = String(1 + rnd(12)).padStart(2, '0');
+        return ['', String(y), `${y}-${m}`, `${y}-${m}-0${1 + rnd(9)}`, `~${y}`, `<${y}-${m}`, `>${y}`, '"en été', `${y}-${m}-01/${y + 1}`][rnd(9)]!;
+      });
+      const stops = go(...dates);
+      expect(stops.length).toBe(dates.length);
+      stops.forEach((s, i) => {
+        expect(s.leave).toBeGreaterThanOrEqual(s.arrive);
+        if (i) expect(s.arrive).toBeGreaterThanOrEqual(stops[i - 1]!.leave);
+      });
+      let last = -Infinity;
+      for (let u = 0; u <= 1; u += 0.05) {
+        const t = M.filmDay(stops, u);
+        expect(t).toBeGreaterThanOrEqual(last - 1e-6);
+        expect(Number.isFinite(M.standAt(stops, t)!.at.lat)).toBe(true);
+        last = t;
+      }
+      expect(M.filmDay(stops, 1)).toBeCloseTo(stops.at(-1)!.arrive);
+      const share = M.filmShare(stops, M.filmDay(stops, 0.5));
+      expect(M.filmDay(stops, share)).toBeCloseTo(M.filmDay(stops, 0.5), 4);
+    }
+  });
+  it('gathers points that touch', () => {
+    const p = (lat: number, lon: number, weight = 1) => ({ lat, lon, weight });
+    const points = [p(47.2, -1.55, 5), p(47.25, -1.5), p(45.76, 4.83)];
+    expect(M.gather(points, 4).map((g) => g.points.length)).toEqual([2, 1]);
+    expect(M.gather(points, 12).length).toBe(3);
+    expect(M.gather(points, 0).length).toBe(1);
+  });
+
+  it('knows a life by its places', () => {
+    const recs = new Map(family('A+B>C'));
+    recs.set('A', person('A', { birth: { date: '1890', place: 'Tours' }, death: { date: '1950', place: 'Lyon' }, facts: [{ id: 'f', label: 'Résidence', text: '', date: '1930', place: 'Blois' }] }));
+    recs.set('C', person('C', { birth: { date: '1920', place: 'Paris' } }));
+    recs.set('u0', { ...(recs.get('u0') as M.Union), start: { date: '1915', place: 'Dijon' } });
+    const kin = M.readKin(recs);
+    expect(M.lifeOnMap(kin, 'A').map((h) => h.place)).toEqual(['Tours', 'Dijon', 'Paris', 'Blois', 'Lyon']);
+    expect(M.happenings(kin, new Set(['A', 'B', 'C'])).length).toBe(5);
+  });
+
+  it('keeps places and journeys with whom they belong to', () => {
+    const recs = new Map(family('A+B>C'));
+    const place = (name: string): M.Place => ({ id: M.placeId(name), kind: 'place', name, lat: 1, lon: 2, unsure: false });
+    recs.set('A', person('A', { birth: { date: '1890', place: 'Tours' }, dead: true }));
+    recs.set('C', person('C', { birth: { date: '2000', place: 'Paris' } }));
+    for (const n of ['Tours', 'Paris', 'Verdun', 'Brest']) recs.set(M.placeId(n), place(n));
+    const war = M.blankJourney({ id: 'j', person: 'A', steps: [M.blankStep({ place: 'Verdun', date: '1916' })] });
+    recs.set('j', war);
+    recs.set('k', M.blankJourney({ id: 'k', person: 'C', steps: [M.blankStep({ place: 'Brest' })] }));
+    recs.set('d', M.blankItem({ id: 'd', type: 'link', target: 'j' }));
+    recs.set('e', M.blankItem({ id: 'e', type: 'link', target: 'k' }));
+    recs.set('odd', { id: 'odd', kind: 'hologram' } as unknown as M.Rec);
+    const kin = M.readKin(recs);
+    expect(kin.loose).toEqual([]);
+    expect(kin.journeysOf('A')).toEqual([war]);
+    expect(kin.place('tours')?.name).toBe('Tours');
+    const sent = M.forFamily(recs, { livingDetails: false, board: true }).map((r) => r.id);
+    expect(sent).toEqual(expect.arrayContaining(['j', 'd', 'place.tours', 'place.verdun']));
+    for (const id of ['k', 'e', 'place.paris', 'place.brest', 'odd']) expect(sent).not.toContain(id);
+    const d = new M.Draft(recs);
+    M.removePerson(d, 'A');
+    expect(d.now().has('j') || d.now().has('d')).toBe(false);
+  });
+
+  it('takes coordinates from a GEDCOM and gives them back', () => {
+    const ged = '0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Jean /Roy/\n1 BIRT\n2 DATE 1890\n2 PLAC Saint-Denis, 974, La Réunion\n3 MAP\n4 LATI S20.9469\n4 LONG E55.4461\n1 DEAT\n2 PLAC Nantes\n3 MAP\n4 LATI 47.23\n4 LONG -1.55\n1 BURI\n2 PLAC Nulle part\n3 MAP\n4 LATI N0\n4 LONG E0\n0 TRLR';
+    const read = M.importGedcom(ged).recs;
+    const places = read.filter((r) => r.kind === 'place');
+    expect(places.map((p) => [p.name, p.lat, p.lon])).toEqual([['Saint-Denis, 974, La Réunion', -20.9469, 55.4461], ['Nantes', 47.23, -1.55]]);
+    const person = read.find((r) => r.kind === 'person')!;
+    const war = M.blankJourney({ person: person.id, title: 'Guerre', steps: M.readSteps('2 août 1914 : Nantes') });
+    const out = M.exportGedcom(new Map([...read, war].map((r) => [r.id, r])), 'x');
+    expect(out).toContain('4 LATI S20.9469');
+    expect(out).toContain('4 LONG W1.55');
+    expect(out).toContain('2 août 1914 : Nantes');
+    expect(M.importGedcom(out).recs.filter((r) => r.kind === 'place').length).toBe(2);
+  });
+  it('has an example that can be drawn without looking anything up', () => {
+    const kin = M.readKin(new Map(M.sampleTree().map((r) => [r.id, r])));
+    const all = [...M.happenings(kin, new Set(kin.people.map((p) => p.id))), ...kin.journeys.flatMap((j) => j.steps)];
+    expect(all.filter((h) => !kin.place(h.place)).map((h) => h.place)).toEqual([]);
+    expect(M.schedule(kin.journeys[0]!.steps, (s) => kin.place(s.place)).length).toBe(8);
+  });
+});

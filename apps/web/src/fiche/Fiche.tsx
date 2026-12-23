@@ -1,5 +1,5 @@
-import { fullName, isDead, newId, outermost, papers,  removeChildLink, removePartner, removePerson, type ChildLink, type Fact, type Id, type Item, type Kin, type Person, type Sex, type Union, type UnionEnd } from '@hestia/model';
-import { Camera, ChevronLeft, Ellipsis, Folder, LocateFixed, Plus, Trash2, Unlink, X } from 'lucide-react';
+import { blankJourney, fullName, isDead, lifeOnMap, newId, outermost, papers, removeChildLink, removePartner, removePerson, type ChildLink, type Fact, type Id, type Item, type Journey, type Kin, type Person, type Sex, type Union, type UnionEnd } from '@hestia/model';
+import { Camera, ChevronLeft, Ellipsis, Folder, LocateFixed, Map as MapIcon, Plus, Route, Trash2, Unlink, X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { addFiles } from '../board/add';
 import { Choice } from '../components/Dialog';
@@ -9,7 +9,7 @@ import { Menu, MenuItem } from '../components/Menu';
 import { AddItems, FocusItems } from '../components/Relatives';
 import { lifeOf, linkTitle, NATURES, UNION_TYPES, unionLine, unionTitle, yearsOf } from '../components/text';
 import { pickFiles } from '../data/files';
-import { commit, loosen, openPage, patch, patchUi, say, saveTyping, seek, useStore } from '../state/store';
+import { commit, loosen, openMap, openPage, patch, patchUi, say, saveTyping, seek, useStore } from '../state/store';
 import { Docs, ItemActions } from './Docs';
 
 /** The page of a person, a union or a child link, over the board. */
@@ -48,8 +48,8 @@ export function Fiche({ id }: { id: Id }) {
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
   }, [id]);
 
-  if (!rec || (rec.kind === 'item' && rec.type !== 'folder')) return null;
-  const title = rec.kind === 'item' ? rec.title || 'Dossier' : rec.kind === 'person' ? fullName(rec) : rec.kind === 'union' ? unionTitle(kin, rec) : linkTitle(kin, rec);
+  if (!rec || rec.kind === 'place' || (rec.kind === 'item' && rec.type !== 'folder')) return null;
+  const title = rec.kind === 'journey' ? rec.title || 'Parcours' : rec.kind === 'item' ? rec.title || 'Dossier' : rec.kind === 'person' ? fullName(rec) : rec.kind === 'union' ? unionTitle(kin, rec) : linkTitle(kin, rec);
   return (
     <div className="scrim fixed inset-0 z-40 grid grid-cols-[minmax(0,1040px)] items-center justify-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <section
@@ -62,12 +62,12 @@ export function Fiche({ id }: { id: Id }) {
         className="glass-strong animate-pop relative max-h-[min(880px,calc(100dvh-48px))] w-full overflow-y-auto overscroll-contain rounded-[24px] outline-none max-sm:h-dvh max-sm:max-h-none max-sm:rounded-none max-sm:border-0"
       >
         <div className="sticky top-0 z-10 float-right flex gap-1 p-3 max-sm:p-2">
-          {!locked && <Actions id={id} rec={rec} />}
+          {!locked && rec.kind !== 'journey' && <Actions id={id} rec={rec} />}
           <button type="button" onClick={close} aria-label="Fermer" className="glass-strong grid size-10 place-items-center rounded-full text-ink-muted hover:text-ink">
             <X size={18} />
           </button>
         </div>
-        {rec.kind === 'item' ? <FolderPage key={id} folder={rec} locked={locked} /> : rec.kind === 'person' ? <PersonPage key={id} person={rec} locked={locked} /> : rec.kind === 'union' ? <UnionPage key={id} union={rec} locked={locked} /> : <LinkPage key={id} link={rec} locked={locked} />}
+        {rec.kind === 'journey' ? <JourneyPage key={id} journey={rec} locked={locked} /> : rec.kind === 'item' ? <FolderPage key={id} folder={rec} locked={locked} /> : rec.kind === 'person' ? <PersonPage key={id} person={rec} locked={locked} /> : rec.kind === 'union' ? <UnionPage key={id} union={rec} locked={locked} /> : <LinkPage key={id} link={rec} locked={locked} />}
       </section>
     </div>
   );
@@ -295,10 +295,68 @@ function PersonPage({ person: p, locked }: { person: Person; locked: boolean }) 
             {siblings.length > 0 && <People label="Frères et sœurs" ids={siblings} />}
             {parents.length + unions.length + siblings.length === 0 && <p className="text-ink-faint">Personne n’est encore relié.</p>}
           </Section>
+
+          <OnMap person={p} locked={locked} />
         </div>
         <Docs target={p.id} locked={locked} />
       </div>
     </>
+  );
+}
+
+/** Their life, and their journeys, on the map. */
+function OnMap({ person: p, locked }: { person: Person; locked: boolean }) {
+  const kin = useStore((s) => s.kin);
+  const journeys = kin.journeysOf(p.id);
+  const life = lifeOnMap(kin, p.id).length;
+  if (locked && journeys.length + life === 0) return null;
+  const row = 'flex items-center gap-3 rounded-xl p-1.5 pr-3 text-left hover:bg-surface-2';
+  const badge = 'grid size-[34px] shrink-0 place-items-center rounded-[11px] bg-amber-soft text-amber';
+  return (
+    <Section
+      title="Sur la carte"
+      action={
+        !locked && (
+          <button
+            type="button"
+            onClick={() => {
+              const made = blankJourney({ person: p.id });
+              commit((d) => d.put(made));
+              openMap(made.id);
+            }}
+            className="flex items-center gap-1 rounded-lg px-2 py-1 text-[13px] font-medium text-amber hover:bg-amber-soft"
+          >
+            <Plus size={14} /> Parcours
+          </button>
+        )
+      }
+    >
+      <div className="flex flex-col gap-1">
+        {life > 0 && (
+          <button type="button" onClick={() => openMap(`life.${p.id}`)} className={row}>
+            <span className={badge}>
+              <MapIcon size={17} />
+            </span>
+            <span className="min-w-0 flex-1 truncate font-medium">Sa vie</span>
+            <span className="shrink-0 text-[12.5px] text-ink-faint">
+              {life} lieu{life > 1 ? 'x' : ''}
+            </span>
+          </button>
+        )}
+        {journeys.map((j) => (
+          <button key={j.id} type="button" onClick={() => openMap(j.id)} className={row}>
+            <span className={badge}>
+              <Route size={17} />
+            </span>
+            <span className="min-w-0 flex-1 truncate font-medium">{j.title || 'Parcours'}</span>
+            <span className="shrink-0 text-[12.5px] text-ink-faint">
+              {j.steps.length} étape{j.steps.length > 1 ? 's' : ''}
+            </span>
+          </button>
+        ))}
+        {life + journeys.length === 0 && <p className="text-ink-faint">Une guerre, une traversée… étape par étape.</p>}
+      </div>
+    </Section>
   );
 }
 
@@ -353,6 +411,7 @@ function holderName(kin: Kin, id: Id | null): string | null {
   if (kin.item(id)) return kin.item(id)!.title || 'Dossier';
   if (kin.person(id)) return fullName(kin.person(id));
   if (kin.union(id)) return unionTitle(kin, kin.union(id)!);
+  if (kin.journey(id)) return kin.journey(id)!.title || 'Parcours';
   return link ? linkTitle(kin, link) : null;
 }
 
@@ -380,6 +439,34 @@ function FolderPage({ folder: f, locked }: { folder: Item; locked: boolean }) {
       </header>
       <div className="p-6 pt-2 max-sm:p-4">
         <Docs target={f.id} locked={locked} />
+      </div>
+    </>
+  );
+}
+
+/** The documents of a journey: pages of a war diary, letters… Its steps are on the map. */
+function JourneyPage({ journey: j, locked }: { journey: Journey; locked: boolean }) {
+  const kin = useStore((s) => s.kin);
+  const p = kin.person(j.person);
+  return (
+    <>
+      <header className="flex items-center gap-4 p-6 pb-3 max-sm:p-4 max-sm:pt-5">
+        <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-amber-soft text-amber max-sm:size-13">
+          <Route size={28} />
+        </span>
+        <div className="min-w-0 flex-1 pr-14">
+          <button type="button" onClick={() => openPage(j.person)} className="mb-0.5 flex max-w-full items-center gap-1 text-[13.5px] text-ink-muted hover:text-ink">
+            <ChevronLeft size={15} className="shrink-0" />
+            <span className="truncate">{fullName(p)}</span>
+          </button>
+          <TextField label="Nom du parcours" value={j.title} onSave={(title) => patch<Journey>(j.id, { title })} placeholder={locked ? 'Parcours' : 'Nom du parcours'} readOnly={locked} className="font-display -ml-2.5 text-[28px] leading-tight font-bold max-sm:text-[22px]" />
+          <button type="button" onClick={() => openMap(j.id)} className="flex items-center gap-1.5 font-medium text-amber hover:underline">
+            <MapIcon size={15} /> Voir sur la carte
+          </button>
+        </div>
+      </header>
+      <div className="p-6 pt-2 max-sm:p-4">
+        <Docs target={j.id} locked={locked} />
       </div>
     </>
   );

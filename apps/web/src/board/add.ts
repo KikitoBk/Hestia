@@ -86,6 +86,15 @@ export function onPaste(e: ClipboardEvent) {
   if (s.readonly || !e.clipboardData || s.adding || s.dialog || s.viewing) return;
   const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea');
   if (typing && e.clipboardData.files.length === 0) return;
+  if (s.view === 'map' && !s.open) {
+    // On a journey, what is pasted is a list of steps.
+    const text = e.clipboardData.getData('text/plain');
+    if (text.trim() && s.kin.journey(s.journey) && s.pasting === null) {
+      e.preventDefault();
+      patchUi({ pasting: text });
+    }
+    return;
+  }
   e.preventDefault();
   const target = s.open;
   void addAnything(e.clipboardData, target).then((n) => {

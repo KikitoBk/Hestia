@@ -1,12 +1,12 @@
-import { blankItem, fullName, searchPeople, type Focus, type Id } from '@hestia/model';
-import { ChevronDown, ChevronLeft, ClipboardPaste, Cloud, CloudAlert, CloudCheck, CloudUpload, Download, FileDown, FolderInput, FolderPlus, Link2, Maximize, Paperclip, Pencil, Plus, Redo2, Search, Send, StickyNote, Trash2, TreePine, Undo2, UserPlus, X } from 'lucide-react';
+import { blankItem, fullName, lifeOnMap, searchPeople, type Focus, type Id } from '@hestia/model';
+import { ChevronDown, ChevronLeft, ClipboardPaste, Cloud, CloudAlert, CloudCheck, CloudUpload, Download, FileDown, FolderInput, FolderPlus, Link2, Map as MapIcon, Maximize, Network, Paperclip, Pencil, Plus, Redo2, Search, Send, StickyNote, Trash2, TreePine, Undo2, UserPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { addFiles, addItems, newFolder, newNote, pasteNow } from '../board/add';
 import { readIncoming, saveBackup, saveGedcom } from '../data/exchange';
 import { canPaste, hostOf, pickFiles, TRIAL } from '../data/files';
 import { LinkForm } from '../fiche/Docs';
 import type { HostStatus } from '../data/host';
-import { ALVEA, dropTree, editTree, goToAlvea, newTree, openTree, patchUi, receive, redo, saveTyping, say, seek, setFocus, showAll, theStorage, undo, useStore } from '../state/store';
+import { ALVEA, closeMap, dropTree, editTree, goToAlvea, isBare, newTree, openMap, openPage, openTree, patchUi, receive, redo, saveTyping, say, seek, setFocus, showAll, theStorage, undo, useStore } from '../state/store';
 import { Dialog } from './Dialog';
 import { Face } from './Face';
 import { Menu, MenuGroup, MenuItem } from './Menu';
@@ -47,17 +47,19 @@ export function Logo({ size = 26 }: { size?: number }) {
 const iconButton = 'grid size-10 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent';
 
 export function TopBar() {
-  const { tree, trees, recs, readonly, lasting, host, hostStatus } = useStore();
+  const { tree, trees, recs, readonly, lasting, host, hostStatus, view } = useStore();
   const undos = useStore((s) => s.undo.length);
   const redos = useStore((s) => s.redo.length);
   const [renaming, setRenaming] = useState(false);
   const [dropping, setDropping] = useState(false);
-  const empty = recs.size === 0;
+  const empty = isBare(recs);
+  // Old maps are white paper: clear glass would not be read over them.
+  const glass = view === 'map' ? 'glass-strong' : 'liquid';
   const saved = tree?.savedAt ? `Dernière sauvegarde le ${new Date(tree.savedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : 'Jamais sauvegardé dans un fichier';
 
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-4 max-sm:p-2.5">
-      <div className={`liquid pointer-events-auto flex h-12 min-w-0 items-center rounded-full pr-1.5 ${host ? 'pl-1.5' : 'pl-4'}`}>
+      <div className={`${glass} pointer-events-auto flex h-12 min-w-0 items-center rounded-full pr-1.5 ${host ? 'pl-1.5' : 'pl-4'}`}>
         {host ? (
           <button
             type="button"
@@ -148,7 +150,7 @@ export function TopBar() {
         )}
       </div>
 
-      <div className="liquid pointer-events-auto flex h-12 shrink-0 items-center gap-0.5 rounded-full px-1">
+      <div className={`${glass} pointer-events-auto flex h-12 shrink-0 items-center gap-0.5 rounded-full px-1`}>
         <Finder />
         {host && hostStatus && <HostCloud status={hostStatus} onOpen={() => host.openStatus()} />}
         {!readonly && (
@@ -161,9 +163,14 @@ export function TopBar() {
             </button>
           </>
         )}
-        <button type="button" aria-label="Voir tout l’arbre" title="Voir tout l’arbre" onClick={showAll} className={iconButton}>
+        <button type="button" aria-label={view === 'map' ? 'Voir tous les lieux' : 'Voir tout l’arbre'} title={view === 'map' ? 'Voir tous les lieux' : 'Voir tout l’arbre'} onClick={showAll} className={`${iconButton} max-sm:hidden`}>
           <Maximize size={17} />
         </button>
+        {!empty && (
+          <button type="button" onClick={() => (view === 'map' ? closeMap() : openMap())} title={view === 'map' ? 'Revenir à l’arbre' : 'Voir la famille sur la carte'} className="ml-0.5 flex h-10 shrink-0 items-center gap-2 rounded-full bg-ink/[0.07] px-3.5 font-semibold transition-colors hover:bg-ink/[0.13]">
+            {view === 'map' ? <Network size={16} /> : <MapIcon size={16} />} {view === 'map' ? 'Arbre' : 'Carte'}
+          </button>
+        )}
       </div>
 
       {renaming && tree && (
@@ -234,7 +241,9 @@ function Finder() {
   };
   const pick = (id: Id) => {
     close();
-    seek(id);
+    if (useStore.getState().view !== 'map') seek(id);
+    else if (lifeOnMap(kin, id).length) openMap(`life.${id}`);
+    else openPage(id);
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

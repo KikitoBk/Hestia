@@ -1,6 +1,9 @@
 import { blankItem, blankPerson, blankUnion, childId, newId } from './ids';
 import { contents, readKin } from './kin';
-import type { Fact, Id, Item, Moment, Nature, Person, Rec, Recs, Sex, Union } from './types';
+import { inTime } from './itinerary';
+import { placeId } from './places';
+import { writeSteps } from './steps';
+import type { Fact, GeoPoint, Id, Item, Moment, Nature, Person, Place, Rec, Recs, Sex, Union } from './types';
 import { fromRepublican, writeDay } from './when';
 
 /** GEDCOM 5.5 / 5.5.1 / 7: the format every genealogy program and site exchanges trees in. */
@@ -161,12 +164,15 @@ export function importGedcom(text: string): GedcomImport {
   const recs: Rec[] = [];
   const files: GedcomImport['files'] = [];
   const people = new Map<string, Person>();
+  const places = new Map<Id, Place>();
   let order = 0;
 
-  const moment = (l: Line | undefined): Moment => ({
-    date: readGedcomDate(val(l, 'DATE')),
-    place: val(l, 'PLAC').split(',').map((s) => s.trim()).filter(Boolean).join(', '),
-  });
+  const moment = (l: Line | undefined): Moment => {
+    const place = val(l, 'PLAC').split(',').map((s) => s.trim()).filter(Boolean).join(', ');
+    const at = readMap(get(get(l, 'PLAC'), 'MAP'));
+    if (at && placeId(place)) places.set(placeId(place), { id: placeId(place), kind: 'place', name: place, ...at, unsure: false });
+    return { date: readGedcomDate(val(l, 'DATE')), place };
+  };
   const note = (target: Id, title: string, body: string) => {
     if (body.trim()) recs.push(blankItem({ type: 'note', target, title, text: body.trim(), order: order++ }));
   };
@@ -264,7 +270,18 @@ export function importGedcom(text: string): GedcomImport {
       recs.push({ id: childId(union.id, c.id), kind: 'child', union: union.id, child: c.id, nature: NATURES[val(from, 'PEDI').toLowerCase()] ?? 'birth' });
     }
   }
-  return { recs, files, people: people.size, unions };
+  return { recs: [...recs, ...places.values()], files, people: people.size, unions };
+}
+/** "N46.58", "W1.55", or plain signed numbers. */
+function readMap(map: Line | undefined): GeoPoint | null {
+  const one = (tag: string, minus: RegExp, max: number) => {
+    const s = val(map, tag).replace(',', '.');
+    const n = Number(s.replace(/^[NSEW]\s*|\s*[NSEW]$/i, '') || NaN) * (minus.test(s) ? -1 : 1);
+    return Number.isFinite(n) && Math.abs(n) <= max ? n : null;
+  };
+  const [lat, lon] = [one('LATI', /S/i, 90), one('LONG', /W/i, 180)];
+  // Programs write 0, 0 for a place they do not know.
+  return lat === null || lon === null || (lat === 0 && lon === 0) ? null : { lat, lon };
 }
 const formatRaw = (s: string) => s.trim();
 const decodeURIComponentSafe = (s: string) => {
@@ -298,7 +315,14 @@ export function exportGedcom(recs: Recs, title: string): string {
   const ref = (level: number, tag: string, id: string) => out.push(`${level} ${tag} @${id}@`);
   const moment = (m: Moment) => {
     if (m.date) line(2, 'DATE', writeGedcomDate(m.date));
-    if (m.place) line(2, 'PLAC', m.place);
+    if (!m.place) return;
+    line(2, 'PLAC', m.place);
+    const at = kin.place(m.place);
+    if (at) {
+      out.push('3 MAP');
+      line(4, 'LATI', `${at.lat < 0 ? 'S' : 'N'}${Math.abs(at.lat)}`);
+      line(4, 'LONG', `${at.lon < 0 ? 'W' : 'E'}${Math.abs(at.lon)}`);
+    }
   };
   const items = (target: Id) => {
     // The format has no folders: what they hold is listed with the rest.
@@ -344,6 +368,11 @@ export function exportGedcom(recs: Recs, title: string): string {
       moment(f);
     }
     items(p.id);
+    // No journeys in the format either: a note Hestia can read again.
+    for (const j of kin.journeysOf(p.id)) {
+      line(1, 'NOTE', [j.title || 'Parcours', writeSteps(inTime(j.steps))].join('\n'));
+      items(j.id);
+    }
     for (const l of kin.origins(p.id)) {
       ref(1, 'FAMC', fam.get(l.union)!);
       if (l.nature === 'adoption' || l.nature === 'foster') line(2, 'PEDI', l.nature === 'adoption' ? 'adopted' : 'foster');

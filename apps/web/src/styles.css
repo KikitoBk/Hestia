@@ -187,6 +187,7 @@ button:disabled { cursor: default; }
 .field::placeholder { color: var(--color-ink-faint); }
 .field:hover:not(:read-only) { background: var(--color-surface); }
 .field:focus { background: var(--color-field); border-color: rgb(255 181 71 / 0.55); }
+.field::-webkit-calendar-picker-indicator { display: none !important; }
 .field-box { background: var(--color-field); border-color: var(--color-line); }
 select.field { appearance: none; padding-right: 26px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23c6b19b' stroke-width='1.6'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; }
 select.field option { background: #2a1b10; color: var(--color-ink); }
@@ -320,3 +321,75 @@ button:hover > .folder .folder-sheet, .folder.is-target .folder-sheet { translat
   box-shadow: inset 0 1px 0 0 rgb(255 240 215 / 0.4);
 }
 .folder.is-target .folder-front { background: linear-gradient(170deg, #d98f35, #a2611f); }
+
+/* ---------------------------------------------------------------- Map */
+
+.pin-birth { --pin: #8fd19e; }
+.pin-union { --pin: #ffb547; }
+.pin-death { --pin: #b9b2d8; }
+.pin-fact { --pin: #e88a5a; }
+.pin { position: relative; display: grid; place-items: center; }
+.pin-dot {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  color: #1d1207;
+  font-weight: 700;
+  font-size: 13px;
+  background: var(--pin);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--pin) 28%, transparent), 0 6px 16px -4px rgb(0 0 0 / 0.8);
+  transition: transform 140ms, box-shadow 140ms;
+}
+.pin:hover .pin-dot { transform: scale(1.08); }
+.pin.is-on .pin-dot { box-shadow: 0 0 0 3px #1d1207, 0 0 0 6px var(--color-wax); }
+.pin-name {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 7px;
+  border-radius: 7px;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-ink);
+  background: rgb(26 17 10 / 0.86);
+}
+.pin-name small { color: var(--color-ink-muted); font-weight: 500; }
+.stop {
+  position: relative;
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #2c1f14;
+  border: 3px solid #ffe7c2;
+  box-shadow: 0 0 0 2px #140c06;
+}
+/* A dot is small: the finger gets more room than the eye. */
+.stop::before { content: ""; position: absolute; inset: -14px; border-radius: 999px; }
+.stop.is-reached { background: var(--color-amber); border-color: #fff1d8; }
+.walker { display: block; padding: 3px; border-radius: 17px; background: var(--color-amber); box-shadow: 0 0 0 2px #140c06, 0 10px 22px -6px rgb(0 0 0 / 0.9); }
+
+.time { height: 26px; margin: 2px 9px 0; }
+.time-line, .time i { position: absolute; top: 50%; pointer-events: none; }
+.time-line { left: 0; right: 0; height: 4px; margin-top: -2px; border-radius: 4px; background: linear-gradient(90deg, var(--color-amber) var(--at), rgb(255 222 178 / 0.2) var(--at)); }
+.time i { width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 9px; background: #7d6750; }
+.time i.is-past { background: var(--color-wax); }
+.time input { appearance: none; position: absolute; inset: 0 -9px; width: calc(100% + 18px); height: 100%; margin: 0; background: transparent; cursor: pointer; touch-action: none; }
+.time input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; border-radius: 99px; background: var(--color-wax); box-shadow: 0 0 0 4px rgb(255 181 71 / 0.35), 0 2px 8px rgb(0 0 0 / 0.6); }
+.time input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 99px; background: var(--color-wax); box-shadow: 0 0 0 4px rgb(255 181 71 / 0.35); }
+
+/* While a place is being put, what is already there lets the touch through. */
+.is-placing .maplibregl-marker, .is-placing .stop, .is-placing .pin { pointer-events: none; }
+.is-placing .maplibregl-marker { opacity: 0.55 !important; }
+
+/* Its own styles arrive with the map, after these: said twice to come first. */
+.hestia-map .maplibregl-map { font: inherit; }
+.hestia-map .maplibregl-ctrl-attrib { font-size: 11.5px; }
+.hestia-map .maplibregl-ctrl-attrib.maplibregl-compact { background-color: rgb(32 21 12 / 0.8); color: var(--color-ink-muted); margin: 6px; }
+.hestia-map .maplibregl-ctrl-attrib a { color: var(--color-ink-muted); }
+.hestia-map .maplibregl-ctrl-attrib-button { background-color: transparent; filter: invert(0.8) sepia(0.4); }
+@media (max-width: 639px) {
+  .hestia-map .maplibregl-ctrl-top-left { top: 62px; right: 60px; z-index: 5; }
+}

@@ -68,6 +68,21 @@ interface State {
   update: (() => void) | null;
   /** Note of the board being written in. */
   writing: Id | null;
+
+  view: 'tree' | 'map';
+  /** What the map follows: a journey, or someone's life (`life.` and their id). */
+  journey: string | null;
+  /** The next touch on the map says where this is. */
+  placing: Placing | null;
+  /** The window that reads a list of steps is open, with this in it. */
+  pasting: string | null;
+}
+
+/** A place by its name, or a step of a journey that has none. */
+export interface Placing {
+  name: string;
+  journey?: Id;
+  step?: Id;
 }
 
 const EMPTY: Recs = new Map();
@@ -95,6 +110,10 @@ export const useStore = create<State>(() => ({
   toast: null,
   update: null,
   writing: null,
+  view: 'tree',
+  journey: null,
+  placing: null,
+  pasting: null,
 }));
 const { getState: get, setState: set } = useStore;
 
@@ -123,9 +142,9 @@ if (channel) {
 // ---------------------------------------------------------------- writing
 
 function show(recs: Recs) {
-  const { open, viewing, here } = get();
+  const { open, viewing, here, journey } = get();
   const kept = (id: Id | null) => (id && recs.has(id) ? id : null);
-  set({ recs, kin: readKin(recs), open: kept(open), viewing: kept(viewing), here: kept(here) });
+  set({ recs, kin: readKin(recs), open: kept(open), viewing: kept(viewing), here: kept(here), journey: kept(lifeId(journey) ?? journey) && journey });
 }
 
 /** Writes under way. Each starts at once: the database keeps them in order, and closing the page must not leave one waiting. */
@@ -167,6 +186,14 @@ export function patch<T extends Rec>(id: Id, change: Partial<T>, key: string | n
     const r = d.get(id);
     if (r && Object.entries(change).some(([k, v]) => JSON.stringify(r[k as keyof Rec]) !== JSON.stringify(v))) d.put({ ...r, ...change } as Rec);
   }, key);
+}
+
+/** Writes what the app found by itself (where a place is): nothing to undo. */
+export function settle(recs: readonly Rec[]) {
+  if (get().readonly || recs.length === 0) return;
+  const changes = recs.map((r) => ({ id: r.id, before: get().recs.get(r.id) ?? null, after: r }));
+  show(apply(get().recs, changes));
+  keep(changes);
 }
 
 export function undo() {
@@ -212,13 +239,29 @@ export const openPage = (id: Id | null) => {
   set({ open: id, ...(kin.person(id) ? { here: id } : {}) });
 };
 export const seek = (id: Id) => {
-  const { focus } = get();
+  const { focus, view } = get();
+  if (view === 'map') closeMap();
   // Someone outside the part being shown: show everything again.
   if (focus !== 'all' && !board.layout.people.has(id)) set({ focus: 'all' });
   set({ here: id, seek: get().seek + 1 });
 };
 export const setFocus = (focus: Focus, on?: Id) => set({ focus, here: on ?? get().here, open: null, frame: get().frame + 1, whole: false });
 export const showAll = () => set({ frame: get().frame + 1, whole: true });
+
+/** The person whose life is followed, when it is not a journey. */
+export const lifeId = (journey: string | null): Id | null => (journey?.startsWith('life.') ? journey.slice(5) : null);
+/** The map, on the whole family or on one journey. The phone's Back button leaves it. */
+export function openMap(journey: string | null = null) {
+  if (get().view !== 'map') {
+    if ((history.state as { fiche?: boolean } | null)?.fiche) history.replaceState({ map: true }, '');
+    else history.pushState({ map: true }, '');
+  }
+  set({ view: 'map', journey, open: null, placing: null, pasting: null });
+}
+export function closeMap() {
+  set({ view: 'tree', journey: null, placing: null, pasting: null });
+  if ((history.state as { map?: boolean } | null)?.map) history.back();
+}
 export const patchUi = (s: Partial<State>) => set(s);
 
 // ---------------------------------------------------------------- trees
@@ -238,7 +281,7 @@ export async function openTree(tree: TreeInfo) {
   const recs = new Map((await storage.load(tree.id)).map((r) => [r.id, r]));
   remember(tree.id);
   document.title = `${tree.title} — Hestia`;
-  set({ tree, undo: [], redo: [], open: null, viewing: null, here: null, focus: 'all', adding: null, toast: null, frame: get().frame + 1, whole: false });
+  set({ tree, undo: [], redo: [], open: null, viewing: null, here: null, focus: 'all', adding: null, toast: null, journey: null, placing: null, pasting: null, frame: get().frame + 1, whole: false });
   show(recs);
 }
 
@@ -274,10 +317,13 @@ export function goToAlvea() {
   if (ALVEA) location.href = `${ALVEA}?arbre=${get().tree!.id}`;
 }
 
+/** Nothing in it yet. Places found for people since removed do not count. */
+export const isBare = (recs: Recs) => [...recs.values()].every((r) => r.kind === 'place');
+
 /** An incoming tree takes the place of an empty one, or opens next to the others. */
 export async function receive(incoming: Incoming) {
   const { recs, tree } = get();
-  if (tree && recs.size === 0) {
+  if (tree && isBare(recs)) {
     await storage.write(tree.id, incoming.recs.map((r) => ({ id: r.id, before: null, after: r })));
     // In Alvéa a tree may have been named already.
     if (!host || !tree.title) await editTree({ title: incoming.title || tree.title });

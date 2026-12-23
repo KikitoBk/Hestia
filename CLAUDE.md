@@ -12,7 +12,7 @@
 
 - Code, identifiants et commentaires en anglais ; interface en français.
 - `packages/model` reste pur (ni React, ni stockage) ; toute logique testable y va, avec ses tests.
-- Un arbre est une table d'enregistrements par id : `person`, `union`, `child`, `item` (`types.ts`). Jamais modifiés sur place.
+- Un arbre est une table d'enregistrements par id : `person`, `union`, `child`, `item`, `place`, `journey` (`types.ts`). Jamais modifiés sur place. Un genre inconnu vient d'une version plus récente : gardé, jamais montré ni pris pour un autre.
 - Toute écriture passe par `commit` ou `patch` (`state/store.ts`), sur un `Draft` : c'est ce qui permet d'annuler. Des frappes qui se suivent partagent une `key`.
 - Le stockage est derrière l'interface `Storage` (`data/storage.ts`). Passer à un compte ou à la base d'Alvéa = en écrire une autre.
 - Dans Alvéa : `data/host.ts` est tout le contrat (`HestiaHost`) entre Hestia et l'app qui l'accueille dans un cadre, sur le même site. Alvéa le répète dans `apps/web/src/data/trees.ts` : changer l'un, c'est changer l'autre et `version`. `pnpm embed` construit cette version ; Alvéa la prend par un sous-module (`modules/hestia`), à avancer après chaque changement utile là-bas.
@@ -22,6 +22,13 @@
 - Placement : générations, blocs (couples), ordre (croisements), coordonnées, hauteurs des lignes. Tout changement doit passer le test des familles aléatoires. `readKin` trie par id : le même arbre donne toujours le même dessin.
 - Fichiers : jamais ouverts comme page (`openItem`) ; une adresse ne s'ouvre que par `webUrl`.
 - La page pour la famille est l'app entière dans un seul fichier (`vite.viewer.config.ts`), l'arbre dans `#hestia-data`. `forFamily` décide de ce qui sort.
+- Carte (décision 0002), chargée à la demande (`src/map`, MapLibre seulement par `lazy`) :
+  - un lieu est un enregistrement par nom écrit (`placeId`), corrigé une fois pour toutes ; une étape n'a de position à elle (`at`) que posée à la main ou venue d'un fichier ;
+  - choisir parmi les réponses d'un service : `choosePlace` (pur), qui dit quand c'est à vérifier (`unsure`) ; écrire ce que l'app a trouvé seule : `settle`, sans annulation ;
+  - tout appel extérieur est dans `data/atlas.ts` et `map/ground.ts`, après accord (`online`), avec des noms de lieux seulement, jamais une personne. Sans accord ni réseau, le contour des pays livré avec l'app suffit ;
+  - le temps d'un parcours : `schedule`, `standAt`, `filmDay` (`itinerary.ts`) ; une date déduite pour le dessin n'est jamais affichée comme une date ;
+  - listes collées : `readSteps`, et chaque forme nouvelle ajoute son exemple au test ;
+  - pas de Nominatim public : ses règles excluent cet usage.
 - Thème : jetons de `styles.css`, repris d'Alvéa. Les cernes du bois sont le seul ornement.
 
 ## Avant de pousser

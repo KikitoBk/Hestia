@@ -1,4 +1,5 @@
-import type { ChildLink, Id, Item, Person, Rec, Recs, Union } from './types';
+import { placeId } from './places';
+import type { ChildLink, Id, Item, Journey, Person, Place, Rec, Recs, Union } from './types';
 import { whenKey } from './when';
 
 /** The tree read from every side, built once per version of the records. */
@@ -21,6 +22,11 @@ export interface Kin {
   itemsOf(target: Id): Item[];
   /** Items that sit on the board. */
   loose: Item[];
+  journey(id: Id | null | undefined): Journey | undefined;
+  journeys: Journey[];
+  journeysOf(person: Id): Journey[];
+  /** Where a place is, by the name it is written with. */
+  place(name: string): Place | undefined;
 }
 
 const NONE: never[] = [];
@@ -38,6 +44,7 @@ export function readKin(recs: Recs): Kin {
   const unionsOf = new Map<Id, Union[]>();
   const childrenOf = new Map<Id, ChildLink[]>();
   const items = new Map<Id, Item[]>();
+  const journeys: Journey[] = [];
   const get = <K extends Rec['kind']>(kind: K, id: Id | null | undefined) => {
     const r = id ? recs.get(id) : undefined;
     return r?.kind === kind ? (r as Extract<Rec, { kind: K }>) : undefined;
@@ -53,8 +60,13 @@ export function readKin(recs: Recs): Kin {
         push(origins, r.child, r);
         push(childrenOf, r.union, r);
       }
-    } else if (r.target) push(items, r.target, r);
-    else loose.push(r);
+    } else if (r.kind === 'journey') {
+      if (get('person', r.person)) journeys.push(r);
+    } else if (r.kind === 'item') {
+      if (r.target) push(items, r.target, r);
+      else loose.push(r);
+    }
+    // Anything else was written by a newer Hestia: kept, not shown.
   }
   // The same tree is always drawn the same way, in whatever order it was read.
   const byId = (a: { id: Id }, b: { id: Id }) => (a.id < b.id ? -1 : 1);
@@ -66,7 +78,7 @@ export function readKin(recs: Recs): Kin {
   for (const list of childrenOf.values()) list.sort((a, b) => compare(born(a.child), born(b.child)));
   for (const list of unionsOf.values()) list.sort((a, b) => compare(whenKey(a.start.date), whenKey(b.start.date)));
   for (const list of origins.values()) list.sort((a, b) => Number(a.nature !== 'birth') - Number(b.nature !== 'birth'));
-  for (const list of items.values()) list.sort((a, b) => a.order - b.order);
+  for (const list of [...items.values(), journeys]) list.sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1));
 
   const kin: Kin = {
     people,
@@ -79,6 +91,10 @@ export function readKin(recs: Recs): Kin {
     unionsOf: (id) => unionsOf.get(id) ?? NONE,
     childrenOf: (id) => childrenOf.get(id) ?? NONE,
     itemsOf: (id) => items.get(id) ?? NONE,
+    journeys,
+    journey: (id) => get('journey', id),
+    journeysOf: (id) => journeys.filter((j) => j.person === id),
+    place: (name) => get('place', placeId(name)),
     parents: (id) => [...new Set(kin.origins(id).flatMap((l) => kin.union(l.union)!.partners.filter((p) => kin.person(p))))],
     siblings: (id) => [...new Set(kin.origins(id).flatMap((l) => kin.childrenOf(l.union).map((c) => c.child)))].filter((c) => c !== id),
     children: (id) => [...new Set(kin.unionsOf(id).flatMap((u) => kin.childrenOf(u.id).map((c) => c.child)))],
@@ -170,18 +186,34 @@ export function forFamily(recs: Recs, { livingDetails, board }: { livingDetails:
     return !livingDetails && p !== undefined && maybeAlive(p);
   };
   const quietUnion = (id: Id | null | undefined) => kin.union(id)?.partners.some(discreet) ?? false;
-  return [...recs.values()].flatMap((r): Rec[] => {
+  const out = [...recs.values()].flatMap((r): Rec[] => {
+    if (r.kind === 'place') return [r];
+    if (r.kind === 'journey') return discreet(r.person) ? [] : [r];
     if (r.kind === 'person') {
       const none = { date: '', place: '' };
       return discreet(r.id) ? [{ ...r, usedName: '', birth: none, death: none, job: '', facts: [], portrait: null }] : [r];
     }
     if (r.kind === 'union') return quietUnion(r.id) ? [{ ...r, start: { date: '', place: '' }, endDate: '' }] : [r];
     if (r.kind === 'child') return [r];
+    if (r.kind !== 'item') return [];
     // What is in a folder goes, or stays, with the folder.
     const { target } = outermost(kin, r);
     if (target === null) return board ? [r] : [];
     const link = recs.get(target);
-    const hidden = discreet(target) || quietUnion(target) || (link?.kind === 'child' && (discreet(link.child) || quietUnion(link.union)));
+    const hidden = discreet(target) || quietUnion(target) || (link?.kind === 'journey' && discreet(link.person)) || (link?.kind === 'child' && (discreet(link.child) || quietUnion(link.union)));
     return hidden ? [] : [r];
   });
+  // A place nobody is seen at any more would say where the living are.
+  const named = new Set(out.flatMap(placeNames).map(placeId));
+  return out.filter((r) => r.kind !== 'place' || named.has(r.id));
+}
+
+/** Every place a record names. */
+export function placeNames(r: Rec): string[] {
+  const all =
+    r.kind === 'person' ? [r.birth.place, r.death.place, ...r.facts.map((f) => f.place)]
+    : r.kind === 'union' ? [r.start.place]
+    : r.kind === 'journey' ? r.steps.filter((s) => !s.at).map((s) => s.place)
+    : [];
+  return all.filter((name) => placeId(name) !== '');
 }

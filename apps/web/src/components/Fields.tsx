@@ -1,4 +1,4 @@
-import { formatWhen, parseWhen } from '@hestia/model';
+import { formatStay, formatWhen, parseWhen, readStay } from '@hestia/model';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { dateHint } from './text';
 
@@ -44,10 +44,10 @@ export function TextField({ label, value, onSave, placeholder, className = '', r
 }
 
 /** A date as people say it: "12/03/1892", "vers 1890", "entre 1890 et 1895"… */
-export function DateField({ label, value, onSave, className = '', readOnly, placeholder = 'Date : 12/03/1892, vers 1890…' }: { label: string; value: string; onSave(v: string): void; className?: string; readOnly?: boolean; placeholder?: string }) {
+export function DateField({ label, value, onSave, className = '', readOnly, stay = false, placeholder = 'Date : 12/03/1892, vers 1890…' }: { /** "du 3 au 12 mai" rather than "entre le 3 et le 12". */ stay?: boolean; label: string; value: string; onSave(v: string): void; className?: string; readOnly?: boolean; placeholder?: string }) {
   return (
     <div className="min-w-0 flex-1">
-      <TextField label={label} value={formatWhen(value)} onSave={(v) => onSave(parseWhen(v))} placeholder={placeholder} className={className} readOnly={readOnly} />
+      <TextField label={label} value={(stay ? formatStay : formatWhen)(value)} onSave={(v) => onSave((stay ? readStay : parseWhen)(v))} placeholder={placeholder} className={className} readOnly={readOnly} />
       {dateHint(value) && <p className="px-2.5 text-[12px] text-warning">{dateHint(value)}</p>}
     </div>
   );

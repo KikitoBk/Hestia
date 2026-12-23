@@ -1,5 +1,5 @@
 import { FolderInput, Sprout, TreePine, UserPlus, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { onPaste } from './board/add';
 import { Board } from './board/Board';
 import { AddPerson } from './components/AddPerson';
@@ -8,10 +8,12 @@ import { mainButton, quietButton } from './components/Dialog';
 import { Lightbox } from './components/Lightbox';
 import { Share } from './components/Share';
 import { Fiche } from './fiche/Fiche';
-import { deviceTrees, openSample, patchUi, redo, say, takeFromDevice, undo, useStore } from './state/store';
+import { closeMap, deviceTrees, isBare, openSample, patchUi, redo, say, takeFromDevice, undo, useStore } from './state/store';
+
+const MapView = lazy(() => import('./map/MapView'));
 
 export function App() {
-  const { ready, readonly, recs, kin, open, viewing, adding, dialog } = useStore();
+  const { ready, readonly, recs, kin, open, viewing, adding, dialog, view } = useStore();
   const people = kin.people.length;
 
   useEffect(() => {
@@ -31,17 +33,31 @@ export function App() {
     };
   }, []);
 
+  const onMap = view === 'map';
+  useEffect(() => {
+    if (!onMap) return;
+    // Back leaves the map, unless it only closed a page over it.
+    const onBack = () => (history.state as { map?: boolean } | null)?.map || closeMap();
+    window.addEventListener('popstate', onBack);
+    return () => window.removeEventListener('popstate', onBack);
+  }, [onMap]);
+
   if (!ready) return <div className="hearth" />;
   return (
     <>
       <div className="hearth" />
-      <main className="absolute inset-0">
+      <main className="absolute inset-0" inert={onMap}>
         <Board />
-        {people === 0 && !readonly && <Welcome bare={recs.size === 0} />}
+        {people === 0 && !readonly && <Welcome bare={isBare(recs)} />}
       </main>
+      {onMap && (
+        <Suspense fallback={<div className="absolute inset-0 bg-bg" />}>
+          <MapView />
+        </Suspense>
+      )}
       <TopBar />
       <FocusBar />
-      {!readonly && <Tools />}
+      {!readonly && !onMap && <Tools />}
       {open && <Fiche id={open} />}
       {viewing && <Lightbox id={viewing} />}
       {adding && <AddPerson key={`${adding.role}.${adding.from}`} {...adding} />}

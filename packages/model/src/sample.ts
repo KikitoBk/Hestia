@@ -1,7 +1,11 @@
 import { Draft, join, type Role } from './edit';
-import { blankItem, blankPerson } from './ids';
+import { blankItem, blankJourney, blankPerson } from './ids';
 import { readKin } from './kin';
+import { placeId } from './places';
+import { readSteps } from './steps';
 import type { Id, Person, Rec, Sex } from './types';
+
+const PLACES = 'Nantes 47.234 -1.55|Angers 47.477 -0.562|La Rochelle 46.157 -1.186|Saumur 47.262 -0.081|Chinon 47.171 0.242|Rochefort 45.949 -0.971|Royan 45.629 -1.024|Tours 47.395 0.693|Lyon 45.767 4.824|Lille 50.635 3.052|Doué-la-Fontaine 47.191 -0.274|Rennes 48.111 -1.682|Vic-sur-Aisne (02) 49.411 3.112|Soissons (02) 49.375 3.329|Laon (02) 49.575 3.619|Guise (02) 49.896 3.628|Mayence (Allemagne) 49.982 8.28';
 
 /** A made-up family, to see what a filled tree looks like. */
 export function sampleTree(): Rec[] {
@@ -50,6 +54,24 @@ export function sampleTree(): Rec[] {
   note(union('emile', 'odette'), 'Le mariage', 'Repas à la guinguette, au bord de la Loire. Odette avait cousu sa robe elle-même.');
   note(ids.get('henri')!, 'Son bateau', '« La Marie-Jeanne », immatriculée à La Rochelle.');
   draft.put(blankItem({ type: 'note', title: 'À vérifier', text: 'L’acte de naissance de Berthe : 1902 ou 1903 ?', spot: { x: 250, y: -20, w: 220, h: 118, near: ids.get('berthe')! } }));
+  const war = blankJourney({
+    person: ids.get('auguste')!,
+    title: 'Grande Guerre',
+    steps: readSteps(`16 avril 1918 : Saumur — Appelé avec la classe 1919
+du 20 avril au 10 août 1918 : Tours — Instruction au dépôt
+du 14 au 28 août 1918 : Vic-sur-Aisne (02) — Première montée en ligne
+du 2 au 20 septembre 1918 : Soissons (02)
+du 13 au 25 octobre 1918 : Laon (02) — Poursuite après le recul allemand
+du 4 au 11 novembre 1918 : Guise (02) — Il y apprend l’armistice
+de décembre 1918 à juin 1919 : Mayence (Allemagne) — Occupation de la Rhénanie
+mars 1920 : Saumur — Démobilisé`),
+  });
+  draft.put(war);
+  note(war.id, 'D’où viennent ces étapes', 'Un exemple inventé. Pour un vrai parcours : la fiche matricule donne les régiments et les dates, le journal du régiment donne les lieux.');
+  for (const p of PLACES.split('|')) {
+    const [, name, lat, lon] = p.match(/^(.+) (\S+) (\S+)$/)!;
+    draft.put({ id: placeId(name!), kind: 'place', name: name!, lat: Number(lat), lon: Number(lon), unsure: false });
+  }
   const folder = blankItem({ type: 'folder', title: 'Lettres d’Henri', spot: { x: 0, y: -190, w: 200, h: 150, near: ids.get('henri')! } });
   draft.put(folder);
   note(folder.id, 'Dakar, mars 1954', '« Ma chère maman, la mer est belle et le cuisinier est breton. »');

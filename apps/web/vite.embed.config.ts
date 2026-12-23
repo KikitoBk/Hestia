@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { copyFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { scriptNames } from './vite.config';
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -23,5 +24,5 @@ export default defineConfig({
       closeBundle: () => copyFileSync(at('./public/viewer.html'), at('./dist-embed/viewer.html')),
     },
   ],
-  build: { outDir: 'dist-embed', emptyOutDir: true },
+  build: { outDir: 'dist-embed', emptyOutDir: true, rolldownOptions: { output: scriptNames } },
 });

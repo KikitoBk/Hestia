@@ -1,4 +1,4 @@
-import type { Id, Item, Person, Union } from './types';
+import type { Id, Item, Journey, Person, Step, Union } from './types';
 
 export const newId = (): Id => crypto.randomUUID();
 
@@ -49,3 +49,6 @@ export const blankItem = (init: Partial<Item> & Pick<Item, 'type'>): Item => ({
   order: Date.now(),
   ...init,
 });
+
+export const blankStep = (init: Partial<Step> = {}): Step => ({ id: newId(), date: '', place: '', text: '', at: null, ...init });
+export const blankJourney = (init: Partial<Journey> & Pick<Journey, 'person'>): Journey => ({ id: newId(), kind: 'journey', title: '', steps: [], order: Date.now(), ...init });

@@ -77,7 +77,7 @@ export interface Item {
   id: Id;
   kind: 'item';
   type: ItemType;
-  /** Person, union or child link it documents, or the folder it is in; null when it sits on the board. */
+  /** Person, union, child link or journey it documents, or the folder it is in; null when it sits on the board. */
   target: Id | null;
   spot: Spot | null;
   title: string;
@@ -96,7 +96,39 @@ export interface Item {
   order: number;
 }
 
-export type Rec = Person | Union | ChildLink | Item;
+export interface GeoPoint {
+  lat: number;
+  lon: number;
+}
+
+/** Where a place named in the tree is. One per name: put right once, it is right everywhere. */
+export interface Place extends GeoPoint {
+  id: Id;
+  kind: 'place';
+  name: string;
+  /** Picked among several places of that name: to be checked by someone. */
+  unsure: boolean;
+}
+
+export interface Step extends Moment {
+  id: Id;
+  text: string;
+  /** Put on the map by hand, or read from a file. Otherwise the name of the place says where. */
+  at: GeoPoint | null;
+}
+
+/** Where someone went, date by date: a war, a voyage… */
+export interface Journey {
+  id: Id;
+  kind: 'journey';
+  person: Id;
+  title: string;
+  /** In the order they were written; read in the order of time by itinerary.ts. */
+  steps: Step[];
+  order: number;
+}
+
+export type Rec = Person | Union | ChildLink | Item | Place | Journey;
 /** One whole tree: every record by id. Never changed in place. */
 export type Recs = ReadonlyMap<Id, Rec>;
 

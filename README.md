@@ -2,11 +2,15 @@
 
 Des arbres généalogiques sur un tableau infini. On ajoute les personnes et leurs liens, l'arbre se range tout seul. Un clic sur une personne, un mariage ou une filiation ouvre sa fiche, avec ses dates, ses lieux et ses documents : notes, photos, captures d'écran collées, PDF, liens. On peut aussi poser des notes et des images directement sur le tableau, et ranger le tout dans des dossiers, sur le tableau comme dans une fiche.
 
+Une carte situe les naissances, les mariages et les décès, et montre le parcours d'un ancêtre jour après jour : une guerre, une traversée… Le tracé en pointillé se remplit avec la barre du temps, sur un fond d'aujourd'hui ou sur une carte ancienne. Les étapes se collent sous forme de liste (« 22 août 1914 : Leernes (Belgique) »), ou viennent d'un fichier (CSV, GPX, KML, GeoJSON).
+
 Hestia marche seule, et dans [Alvéa](https://github.com/KikitoBk/Alvea), qui l'embarque comme sous-module git : l'arbre y est sauvegardé sur le compte, synchronisé entre appareils et partageable.
 
 ## Où sont les données
 
-Sur le site d'Hestia : dans le navigateur, sur l'appareil. Rien n'est envoyé nulle part, et rien ne doit être mis dans ce dépôt, qui est public. Menu de l'arbre → « Sauvegarder dans Alvéa » le confie à Alvéa.
+Sur le site d'Hestia : dans le navigateur, sur l'appareil. L'arbre n'est envoyé nulle part, et rien ne doit être mis dans ce dépôt, qui est public. Menu de l'arbre → « Sauvegarder dans Alvéa » le confie à Alvéa.
+
+La carte détaillée demande un accord : elle interroge OpenFreeMap, l'IGN et Open-Meteo, qui reçoivent des noms de lieux et la zone affichée, jamais les personnes. Sans accord ou sans réseau, Hestia dessine le contour des pays.
 
 - **Sauvegarder dans un fichier** : un `.hestia` avec l'arbre et tous les originaux, à garder en lieu sûr ou à ouvrir sur un autre appareil.
 - **Partager à la famille** : une page HTML autonome, en lecture seule, qui s'ouvre sans connexion.
