@@ -123,6 +123,16 @@ test('closing the page while writing loses nothing', async ({ page }) => {
   await expect(fiche(page).getByLabel('Texte de la note')).toHaveValue('Dernier mot');
 });
 
+test('the phone’s Back closes the page and keeps what was being typed', async ({ page }) => {
+  await first(page);
+  await card(page, 'Louise').click();
+  await fiche(page).getByLabel('Métier').fill('Meunière');
+  await page.goBack();
+  await expect(fiche(page)).toHaveCount(0);
+  await card(page, 'Louise').click();
+  await expect(fiche(page).getByLabel('Métier')).toHaveValue('Meunière');
+});
+
 test('a pdf is kept and shown', async ({ page }) => {
   await first(page);
   await card(page, 'Louise').click();

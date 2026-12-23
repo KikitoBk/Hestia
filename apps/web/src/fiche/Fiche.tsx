@@ -9,7 +9,7 @@ import { Menu, MenuItem } from '../components/Menu';
 import { AddItems, FocusItems } from '../components/Relatives';
 import { lifeOf, linkTitle, NATURES, UNION_TYPES, unionLine, unionTitle, yearsOf } from '../components/text';
 import { pickFiles } from '../data/files';
-import { commit, loosen, openPage, patch, patchUi, say, seek, useStore } from '../state/store';
+import { commit, loosen, openPage, patch, patchUi, say, saveTyping, seek, useStore } from '../state/store';
 import { Docs, ItemActions } from './Docs';
 
 /** The page of a person, a union or a child link, over the board. */
@@ -20,7 +20,7 @@ export function Fiche({ id }: { id: Id }) {
   const panel = useRef<HTMLElement>(null);
   const close = () => {
     // What is being typed is saved as the field is left.
-    (document.activeElement as HTMLElement | null)?.blur();
+    saveTyping();
     openPage(null);
   };
 
@@ -32,7 +32,10 @@ export function Fiche({ id }: { id: Id }) {
     window.addEventListener('keydown', onKey);
     // The phone's Back button closes the page rather than leaving the app.
     history.pushState({ fiche: true }, '');
-    const onBack = () => openPage(null);
+    const onBack = () => {
+      saveTyping();
+      openPage(null);
+    };
     window.addEventListener('popstate', onBack);
     return () => {
       window.removeEventListener('keydown', onKey);
