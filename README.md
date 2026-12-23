@@ -1,6 +1,6 @@
 # Hestia
 
-Des arbres généalogiques sur un tableau infini. On ajoute les personnes et leurs liens, l'arbre se range tout seul. Un clic sur une personne, un mariage ou une filiation ouvre sa fiche, avec ses dates, ses lieux et ses documents : notes, photos, captures d'écran collées, PDF, liens. On peut aussi poser des notes et des images directement sur le tableau.
+Des arbres généalogiques sur un tableau infini. On ajoute les personnes et leurs liens, l'arbre se range tout seul. Un clic sur une personne, un mariage ou une filiation ouvre sa fiche, avec ses dates, ses lieux et ses documents : notes, photos, captures d'écran collées, PDF, liens. On peut aussi poser des notes et des images directement sur le tableau, et ranger le tout dans des dossiers, sur le tableau comme dans une fiche.
 
 Hestia pourra devenir un module d'[Alvéa](https://github.com/KikitoBk/Alvea) : mêmes technos, même thème.
 

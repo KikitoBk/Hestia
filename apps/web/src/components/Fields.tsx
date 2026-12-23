@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import { dateHint } from './text';
 
 /** Text that is written where it is read. Saved when left, or with Enter. */
-export function TextField({ label, value, onSave, placeholder, className = '', readOnly, list, style }: { label: string; value: string; onSave(v: string): void; placeholder?: string; className?: string; readOnly?: boolean; list?: string[]; style?: CSSProperties }) {
+export function TextField({ label, value, onSave, placeholder, className = '', readOnly, autoFocus, list, style }: { label: string; value: string; onSave(v: string): void; placeholder?: string; className?: string; readOnly?: boolean; autoFocus?: boolean; list?: string[]; style?: CSSProperties }) {
   const [text, setText] = useState(value);
   const id = useId();
   useEffect(() => setText(value), [value]);
@@ -13,6 +13,7 @@ export function TextField({ label, value, onSave, placeholder, className = '', r
         aria-label={label}
         value={text}
         readOnly={readOnly}
+        autoFocus={autoFocus}
         placeholder={readOnly ? '' : placeholder}
         list={list ? id : undefined}
         autoComplete="off"

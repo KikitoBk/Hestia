@@ -1,10 +1,12 @@
 import { blankItem, spotAt, type Id, type Item, type Point } from '@hestia/model';
 import { hostOf, takeFile, webUrl } from '../data/files';
-import { board, commit, patchUi, putOnBoard, say, useStore } from '../state/store';
+import { board, commit, openPage, patchUi, putOnBoard, say, useStore } from '../state/store';
 
+export const FOLDER = { w: 200, h: 150 };
 /** The size something takes on the board when it arrives. */
-function sizeOf(item: Item): { w: number; h: number } {
+export function sizeOf(item: Item): { w: number; h: number } {
   if (item.type === 'note') return { w: 230, h: item.text.length > 160 ? 200 : 130 };
+  if (item.type === 'folder') return FOLDER;
   if (item.type !== 'image') return { w: 240, h: 72 };
   const k = Math.min(280 / (item.w || 280), 240 / (item.h || 200), 1);
   return { w: Math.max(90, Math.round((item.w || 280) * k)), h: Math.max(60, Math.round((item.h || 200) * k)) };
@@ -15,6 +17,13 @@ export function newNote(at: Point = board.middle()) {
   const size = sizeOf(item);
   putOnBoard(item, { x: at.x - size.w / 2, y: at.y - 24, ...size }, `new.${item.id}`);
   patchUi({ writing: item.id });
+}
+
+/** A new folder opens at once, to be named and filled. */
+export function newFolder(target: Id | null) {
+  const folder = blankItem({ type: 'folder' });
+  addItems([folder], target);
+  openPage(folder.id);
 }
 
 /** Puts new items in someone's page, or on the board around a point. One step to undo. */
@@ -69,6 +78,8 @@ export async function addAnything(data: DataTransfer, target: Id | null, at?: Po
   return 1;
 }
 
+const into = (target: Id) => (useStore.getState().kin.item(target) ? 'Ajouté à ce dossier.' : 'Ajouté à cette fiche.');
+
 /** Ctrl+V anywhere: into the open page, or onto the board where the pointer is. Text being typed is left alone. */
 export function onPaste(e: ClipboardEvent) {
   const s = useStore.getState();
@@ -78,7 +89,7 @@ export function onPaste(e: ClipboardEvent) {
   e.preventDefault();
   const target = s.open;
   void addAnything(e.clipboardData, target).then((n) => {
-    if (n) say(target ? 'Ajouté à cette fiche.' : 'Posé sur le tableau.', { undo: true });
+    if (n) say(target ? into(target) : 'Posé sur le tableau.', { undo: true });
   });
 }
 
@@ -97,7 +108,7 @@ export async function pasteNow(target: Id | null) {
     }
     if (items.length === 0) return say('Il n’y a rien à coller.');
     addItems(items, target);
-    say(target ? 'Ajouté à cette fiche.' : 'Posé sur le tableau.', { undo: true });
+    say(target ? into(target) : 'Posé sur le tableau.', { undo: true });
   } catch {
     say('Le navigateur n’a pas donné accès au presse-papiers. Essayez Ctrl+V.');
   }

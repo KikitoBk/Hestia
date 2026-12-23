@@ -1,6 +1,6 @@
 import { blankUnion, childId } from './ids';
-import { ancestors, descendants, readKin, type Kin } from './kin';
-import type { Change, ChildLink, Id, Nature, Person, Rec, Recs, Union } from './types';
+import { ancestors, contents, descendants, outermost, readKin, type Kin } from './kin';
+import type { Change, ChildLink, Id, Nature, Person, Rec, Recs, Spot, Union } from './types';
 
 /** Collects writes over one version of the tree, as a single undoable step. */
 export class Draft {
@@ -110,7 +110,37 @@ export function canJoin(kin: Kin, other: Id, role: Role, from: Id | null): boole
 }
 
 function dropItems(draft: Draft, kin: Kin, target: Id) {
-  for (const i of kin.itemsOf(target)) draft.drop(i.id);
+  for (const i of contents(kin, target)) draft.drop(i.id);
+}
+
+/** Whether an item can go there: not where it already is, nor a folder into itself. */
+export function canMove(kin: Kin, id: Id, target: Id): boolean {
+  const item = kin.item(id);
+  return item !== undefined && item.target !== target && id !== target && !contents(kin, id).some((i) => i.id === target);
+}
+
+/** Puts an item in a page or a folder, or on the board (`target` null, with a spot). */
+export function moveItem(draft: Draft, id: Id, target: Id | null, spot: Spot | null = null, order = Date.now()): void {
+  const kin = readKin(draft.now());
+  const item = kin.item(id);
+  if (!item || (target !== null && !canMove(kin, id, target))) return;
+  const owner = outermost(kin, item).target;
+  draft.put({ ...item, target, spot: target === null ? spot : null, order });
+  const after = readKin(draft.now());
+  if (outermost(after, after.item(id)!).target !== owner) dropPortraits(draft, after, id);
+}
+
+/** Deletes an item, and what it holds if it is a folder. */
+export function removeItem(draft: Draft, id: Id): void {
+  const kin = readKin(draft.now());
+  dropPortraits(draft, kin, id);
+  dropItems(draft, kin, id);
+  draft.drop(id);
+}
+/** Nobody keeps as portrait a picture that is no longer in their page. */
+function dropPortraits(draft: Draft, kin: Kin, id: Id) {
+  const gone = new Set([id, ...contents(kin, id).map((i) => i.id)]);
+  for (const p of kin.people) if (p.portrait && gone.has(p.portrait)) draft.put({ ...p, portrait: null });
 }
 
 /** A union is only worth keeping while it ties at least two people together. */

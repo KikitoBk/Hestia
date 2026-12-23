@@ -117,14 +117,18 @@ function show(recs: Recs) {
   set({ recs, kin: readKin(recs), open: kept(open), viewing: kept(viewing), here: kept(here) });
 }
 
-let queue: Promise<unknown> = Promise.resolve();
+/** Writes under way. Each starts at once: the database keeps them in order, and closing the page must not leave one waiting. */
+const writing = new Set<Promise<unknown>>();
+const written = () => Promise.all(writing);
 function keep(changes: readonly Change[]) {
   const tree = get().tree;
   if (!tree) return;
-  queue = queue
-    .then(() => storage.write(tree.id, changes))
+  const write = storage
+    .write(tree.id, changes)
     .then(() => channel?.postMessage({ tree: tree.id, changes }))
-    .catch(() => say('Ce changement n’a pas pu être enregistré sur cet appareil. Faites une sauvegarde depuis le menu.'));
+    .catch(() => say('Ce changement n’a pas pu être enregistré sur cet appareil. Faites une sauvegarde depuis le menu.'))
+    .finally(() => writing.delete(write));
+  writing.add(write);
 }
 
 /** Writes one step, that can be undone. Steps with the same `key`, one after the other, count as one. */
@@ -218,7 +222,7 @@ const remember = (id: Id) => {
 };
 
 export async function openTree(tree: TreeInfo) {
-  await queue;
+  await written();
   const recs = new Map((await storage.load(tree.id)).map((r) => [r.id, r]));
   remember(tree.id);
   document.title = `${tree.title} — Hestia`;
@@ -243,7 +247,7 @@ export async function editTree(change: Partial<TreeInfo>) {
   channel?.postMessage({ tree: tree.id });
 }
 export async function dropTree(id: Id) {
-  await queue;
+  await written();
   await storage.dropTree(id);
   const trees = await storage.trees();
   set({ trees });
@@ -262,6 +266,14 @@ export async function receive(incoming: Incoming) {
   } else await newTree(incoming.title || 'Arbre importé', incoming.recs);
 }
 export const openSample = () => receive({ title: 'Famille Vautrin (exemple)', recs: sampleTree(), people: 0, missing: 0 });
+
+/** Leaving the page, or the app on a phone: what is being typed is saved first. */
+const saveTyping = () => (document.activeElement as HTMLElement | null)?.blur?.();
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', saveTyping);
+  window.addEventListener('pagehide', saveTyping);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveTyping());
+}
 
 export async function start() {
   const sent = sentTree();

@@ -15,6 +15,8 @@
 - Un arbre est une table d'enregistrements par id : `person`, `union`, `child`, `item` (`types.ts`). Jamais modifiés sur place.
 - Toute écriture passe par `commit` ou `patch` (`state/store.ts`), sur un `Draft` : c'est ce qui permet d'annuler. Des frappes qui se suivent partagent une `key`.
 - Le stockage est derrière l'interface `Storage` (`data/storage.ts`). Passer à un compte ou à la base d'Alvéa = en écrire une autre.
+- Dossiers : un `item` de type `folder` ; ce qu'il contient a son id pour `target`, à toute profondeur. Déplacer par `moveItem`, supprimer par `removeItem` ; à qui est un élément se lit par `outermost`, jamais par `target` seul.
+- Enregistrer : chaque écriture part tout de suite (jamais de file d'attente), et la frappe en cours est enregistrée quand la page se ferme.
 - Dates : texte (`1892-03`, `~1890`, `1890/1895`, `"texte`), lues et écrites seulement par `when.ts`. Jamais `new Date(...)`.
 - Placement : générations, blocs (couples), ordre (croisements), coordonnées, hauteurs des lignes. Tout changement doit passer le test des familles aléatoires. `readKin` trie par id : le même arbre donne toujours le même dessin.
 - Fichiers : jamais ouverts comme page (`openItem`) ; une adresse ne s'ouvre que par `webUrl`.

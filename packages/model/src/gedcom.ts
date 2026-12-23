@@ -1,5 +1,5 @@
 import { blankItem, blankPerson, blankUnion, childId, newId } from './ids';
-import { readKin } from './kin';
+import { contents, readKin } from './kin';
 import type { Fact, Id, Item, Moment, Nature, Person, Rec, Recs, Sex, Union } from './types';
 import { fromRepublican, writeDay } from './when';
 
@@ -301,7 +301,8 @@ export function exportGedcom(recs: Recs, title: string): string {
     if (m.place) line(2, 'PLAC', m.place);
   };
   const items = (target: Id) => {
-    for (const i of kin.itemsOf(target)) {
+    // The format has no folders: what they hold is listed with the rest.
+    for (const i of contents(kin, target)) {
       if (i.type === 'note') line(1, 'NOTE', [i.title, i.text].filter(Boolean).join('\n'));
       else if (i.type === 'link') {
         out.push('1 OBJE');

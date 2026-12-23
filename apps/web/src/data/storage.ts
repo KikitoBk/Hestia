@@ -89,6 +89,8 @@ class DeviceStorage implements Storage {
       if (c.after) s.put(c.after, [tree, c.id]);
       else s.delete([tree, c.id]);
     }
+    // Nothing more to add: said now, it is kept even if the page closes this instant.
+    t.commit();
     await done(t);
   }
   async getFile(key: string) {

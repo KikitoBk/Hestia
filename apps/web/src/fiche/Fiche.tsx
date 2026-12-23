@@ -1,5 +1,5 @@
-import { fullName, isDead, newId, removeChildLink, removePartner, removePerson, type ChildLink, type Fact, type Id, type Person, type Sex, type Union, type UnionEnd } from '@hestia/model';
-import { Camera, Ellipsis, LocateFixed, Plus, Trash2, Unlink, X } from 'lucide-react';
+import { fullName, isDead, newId, outermost, papers,  removeChildLink, removePartner, removePerson, type ChildLink, type Fact, type Id, type Item, type Kin, type Person, type Sex, type Union, type UnionEnd } from '@hestia/model';
+import { Camera, ChevronLeft, Ellipsis, Folder, LocateFixed, Plus, Trash2, Unlink, X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { addFiles } from '../board/add';
 import { Choice } from '../components/Dialog';
@@ -10,7 +10,7 @@ import { AddItems, FocusItems } from '../components/Relatives';
 import { lifeOf, linkTitle, NATURES, UNION_TYPES, unionLine, unionTitle, yearsOf } from '../components/text';
 import { pickFiles } from '../data/files';
 import { commit, loosen, openPage, patch, patchUi, say, seek, useStore } from '../state/store';
-import { Docs } from './Docs';
+import { Docs, ItemActions } from './Docs';
 
 /** The page of a person, a union or a child link, over the board. */
 export function Fiche({ id }: { id: Id }) {
@@ -42,11 +42,11 @@ export function Fiche({ id }: { id: Id }) {
   }, []);
   useEffect(() => {
     panel.current?.scrollTo({ top: 0 });
-    panel.current?.focus({ preventScroll: true });
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
   }, [id]);
 
-  if (!rec || rec.kind === 'item') return null;
-  const title = rec.kind === 'person' ? fullName(rec) : rec.kind === 'union' ? unionTitle(kin, rec) : linkTitle(kin, rec);
+  if (!rec || (rec.kind === 'item' && rec.type !== 'folder')) return null;
+  const title = rec.kind === 'item' ? rec.title || 'Dossier' : rec.kind === 'person' ? fullName(rec) : rec.kind === 'union' ? unionTitle(kin, rec) : linkTitle(kin, rec);
   return (
     <div className="scrim fixed inset-0 z-40 grid grid-cols-[minmax(0,1040px)] items-center justify-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <section
@@ -64,13 +64,13 @@ export function Fiche({ id }: { id: Id }) {
             <X size={18} />
           </button>
         </div>
-        {rec.kind === 'person' ? <PersonPage key={id} person={rec} locked={locked} /> : rec.kind === 'union' ? <UnionPage key={id} union={rec} locked={locked} /> : <LinkPage key={id} link={rec} locked={locked} />}
+        {rec.kind === 'item' ? <FolderPage key={id} folder={rec} locked={locked} /> : rec.kind === 'person' ? <PersonPage key={id} person={rec} locked={locked} /> : rec.kind === 'union' ? <UnionPage key={id} union={rec} locked={locked} /> : <LinkPage key={id} link={rec} locked={locked} />}
       </section>
     </div>
   );
 }
 
-function Actions({ id, rec }: { id: Id; rec: Person | Union | ChildLink }) {
+function Actions({ id, rec }: { id: Id; rec: Person | Union | ChildLink | Item }) {
   const kin = useStore((s) => s.kin);
   return (
     <Menu label="Autres actions" align="right" width={270} buttonClass="glass-strong grid size-10 place-items-center rounded-full text-ink-muted hover:text-ink" button={<Ellipsis size={18} />}>
@@ -106,6 +106,7 @@ function Actions({ id, rec }: { id: Id; rec: Person | Union | ChildLink }) {
               </MenuItem>
             </>
           )}
+          {rec.kind === 'item' && <ItemActions item={rec} close={close} />}
           {rec.kind === 'union' &&
             rec.partners.map((p) => (
               <MenuItem
@@ -338,6 +339,46 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
       <p className="py-[7px] text-[13px] text-ink-muted">{label}</p>
       <div className="flex min-w-0 flex-col">{children}</div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- folder
+
+/** Whose page or folder an item is in, by name; null on the board. */
+function holderName(kin: Kin, id: Id | null): string | null {
+  const link = kin.unions.flatMap((u) => kin.childrenOf(u.id)).find((l) => l.id === id);
+  if (kin.item(id)) return kin.item(id)!.title || 'Dossier';
+  if (kin.person(id)) return fullName(kin.person(id));
+  if (kin.union(id)) return unionTitle(kin, kin.union(id)!);
+  return link ? linkTitle(kin, link) : null;
+}
+
+function FolderPage({ folder: f, locked }: { folder: Item; locked: boolean }) {
+  const kin = useStore((s) => s.kin);
+  const holder = holderName(kin, f.target);
+  const whose = kin.item(f.target) ? holderName(kin, outermost(kin, f).target) : null;
+  const n = papers(kin, f.id);
+  return (
+    <>
+      <header className="flex items-center gap-4 p-6 pb-3 max-sm:p-4 max-sm:pt-5">
+        <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-amber-soft text-amber max-sm:size-13">
+          <Folder size={28} />
+        </span>
+        <div className="min-w-0 flex-1">
+          {holder && (
+            <button type="button" onClick={() => openPage(f.target)} className="mb-0.5 flex max-w-full items-center gap-1 pr-24 text-[13.5px] text-ink-muted hover:text-ink">
+              <ChevronLeft size={15} className="shrink-0" />
+              <span className="truncate">{whose ? `${whose}, ${holder}` : holder}</span>
+            </button>
+          )}
+          <TextField label="Nom du dossier" autoFocus={!locked && !f.title} value={f.title} onSave={(title) => patch<Item>(f.id, { title })} placeholder={locked ? 'Dossier' : 'Nom du dossier'} readOnly={locked} className="font-display -ml-2.5 !w-[calc(100%-84px)] text-[28px] leading-tight font-bold max-sm:!w-full max-sm:text-[22px]" />
+          <p className="text-ink-muted">{n === 0 ? 'Vide' : `${n} élément${n > 1 ? 's' : ''}`}</p>
+        </div>
+      </header>
+      <div className="p-6 pt-2 max-sm:p-4">
+        <Docs target={f.id} locked={locked} />
+      </div>
+    </>
   );
 }
 

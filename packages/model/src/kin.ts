@@ -7,6 +7,7 @@ export interface Kin {
   unions: Union[];
   person(id: Id | null | undefined): Person | undefined;
   union(id: Id | null | undefined): Union | undefined;
+  item(id: Id | null | undefined): Item | undefined;
   /** Links to the unions a person was born or adopted in, by birth first. */
   origins(person: Id): ChildLink[];
   /** The unions a person is a partner of, oldest first. */
@@ -16,7 +17,7 @@ export interface Kin {
   parents(person: Id): Id[];
   siblings(person: Id): Id[];
   children(person: Id): Id[];
-  /** Items about a person, a union or a child link, in their order. */
+  /** Items right in a page or a folder, in their order. */
   itemsOf(target: Id): Item[];
   /** Items that sit on the board. */
   loose: Item[];
@@ -73,6 +74,7 @@ export function readKin(recs: Recs): Kin {
     loose,
     person: (id) => get('person', id),
     union: (id) => get('union', id),
+    item: (id) => get('item', id),
     origins: (id) => origins.get(id) ?? NONE,
     unionsOf: (id) => unionsOf.get(id) ?? NONE,
     childrenOf: (id) => childrenOf.get(id) ?? NONE,
@@ -82,6 +84,18 @@ export function readKin(recs: Recs): Kin {
     children: (id) => [...new Set(kin.unionsOf(id).flatMap((u) => kin.childrenOf(u.id).map((c) => c.child)))],
   };
   return kin;
+}
+
+/** Everything under a page or a folder, what its folders hold included. */
+export function contents(kin: Kin, id: Id): Item[] {
+  return kin.itemsOf(id).flatMap((i) => (i.type === 'folder' ? [i, ...contents(kin, i.id)] : [i]));
+}
+/** How many notes and documents that makes: folders themselves do not count. */
+export const papers = (kin: Kin, id: Id): number => contents(kin, id).filter((i) => i.type !== 'folder').length;
+/** The outermost folder an item is in, or the item itself. Its target says whose it all is. */
+export function outermost(kin: Kin, item: Item): Item {
+  const folder = kin.item(item.target);
+  return folder ? outermost(kin, folder) : item;
 }
 
 function walk(start: Id, next: (id: Id) => Id[]): Set<Id> {
@@ -163,9 +177,11 @@ export function forFamily(recs: Recs, { livingDetails, board }: { livingDetails:
     }
     if (r.kind === 'union') return quietUnion(r.id) ? [{ ...r, start: { date: '', place: '' }, endDate: '' }] : [r];
     if (r.kind === 'child') return [r];
-    if (r.target === null) return board ? [r] : [];
-    const link = recs.get(r.target);
-    const hidden = discreet(r.target) || quietUnion(r.target) || (link?.kind === 'child' && (discreet(link.child) || quietUnion(link.union)));
+    // What is in a folder goes, or stays, with the folder.
+    const { target } = outermost(kin, r);
+    if (target === null) return board ? [r] : [];
+    const link = recs.get(target);
+    const hidden = discreet(target) || quietUnion(target) || (link?.kind === 'child' && (discreet(link.child) || quietUnion(link.union)));
     return hidden ? [] : [r];
   });
 }

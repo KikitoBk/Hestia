@@ -5,7 +5,9 @@ import {
   CARD_W,
   descendants,
   layoutTree,
+  moveItem,
   nearest,
+  papers,
   placeItems,
   shown,
   type Id,
@@ -158,7 +160,7 @@ function Surface() {
             draggable: false,
             selectable: false,
             zIndex: 1,
-            data: { person, papers: kin.itemsOf(id).length, here: id === here, kin: lineage?.people.has(id) ?? false, target: over === id, locked },
+            data: { person, papers: papers(kin, id), here: id === here, kin: lineage?.people.has(id) ?? false, target: over === id, locked },
           },
         ];
       });
@@ -177,7 +179,7 @@ function Surface() {
             draggable: !locked && writing !== item.id,
             selectable: false,
             zIndex: 2,
-            data: { item, locked, onResized },
+            data: { item, locked, target: over === item.id, onResized },
           },
         ];
       });
@@ -237,6 +239,19 @@ function Surface() {
     for (const [id, p] of target.people) if (at.x >= p.x && at.x <= p.x + CARD_W && at.y >= p.y && at.y <= p.y + CARD_H) return id;
     return null;
   };
+  /** Where something let go of here goes: a folder of the board, someone's page, or nowhere in particular. */
+  const holderAt = (clientX: number, clientY: number, moving?: Id): Id | null => {
+    const at = flow.screenToFlowPosition({ x: clientX, y: clientY });
+    const folder = kin.loose.find((i) => {
+      const b = i.type === 'folder' && i.id !== moving && boxes.get(i.id);
+      return b && at.x >= b.x && at.x <= b.x + b.w && at.y >= b.y && at.y <= b.y + b.h;
+    });
+    return folder?.id ?? personAt(clientX, clientY);
+  };
+  const nameOf = (id: Id) => {
+    const folder = kin.item(id);
+    return folder ? `le dossier${folder.title ? ` « ${folder.title} »` : ''}` : `la fiche de ${kin.person(id)?.given || 'cette personne'}`;
+  };
   const pointOf = (e: MouseEvent | TouchEvent | React.MouseEvent) => ('changedTouches' in e ? e.changedTouches[0]! : (e as MouseEvent));
 
   return (
@@ -254,16 +269,16 @@ function Surface() {
       onDragOver={(e) => {
         if (locked) return;
         e.preventDefault();
-        setOver(personAt(e.clientX, e.clientY));
+        setOver(holderAt(e.clientX, e.clientY));
       }}
       onDragLeave={() => setOver(null)}
       onDrop={(e) => {
         if (locked) return;
         e.preventDefault();
         setOver(null);
-        const person = personAt(e.clientX, e.clientY);
-        void addAnything(e.dataTransfer, person, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY })).then((n) => {
-          if (n && person) say(`Ajouté à la fiche de ${kin.person(person)?.given ?? 'cette personne'}.`, { undo: true });
+        const holder = holderAt(e.clientX, e.clientY);
+        void addAnything(e.dataTransfer, holder, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY })).then((n) => {
+          if (n && holder) say(`Ajouté dans ${nameOf(holder)}.`, { undo: true });
         });
       }}
     >
@@ -283,19 +298,19 @@ function Surface() {
         onNodeClick={(_, n) => n.type === 'person' && openPage(n.id)}
         onNodeMouseEnter={(_, n) => n.type === 'person' && setHover(n.id)}
         onNodeMouseLeave={() => setHover(null)}
-        onNodeDrag={(e) => {
+        onNodeDrag={(e, n) => {
           const p = pointOf(e);
-          setOver(personAt(p.clientX, p.clientY));
+          setOver(holderAt(p.clientX, p.clientY, n.id));
         }}
         onNodeDragStop={(e, n) => {
           const p = pointOf(e);
-          const person = personAt(p.clientX, p.clientY);
+          const holder = holderAt(p.clientX, p.clientY, n.id);
           setOver(null);
           const item = useStore.getState().recs.get(n.id) as Item | undefined;
           if (!item) return;
-          if (person) {
-            commit((d) => d.put({ ...item, target: person, spot: null, order: Date.now() }));
-            say(`Rangé dans la fiche de ${kin.person(person)?.given || 'cette personne'}.`, { undo: true });
+          if (holder) {
+            commit((d) => moveItem(d, item.id, holder));
+            say(`Rangé dans ${nameOf(holder)}.`, { undo: true });
           } else putOnBoard(item, { x: n.position.x, y: n.position.y, w: n.width ?? 200, h: n.height ?? 100 });
         }}
         onPaneClick={() => patchUi({ writing: null })}

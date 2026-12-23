@@ -1,7 +1,7 @@
 import { blankItem, fullName, searchPeople, type Focus, type Id } from '@hestia/model';
-import { ChevronDown, ClipboardPaste, Download, FileDown, FolderInput, Link2, Maximize, Paperclip, Pencil, Plus, Redo2, Search, Send, StickyNote, Trash2, TreePine, Undo2, UserPlus, X } from 'lucide-react';
+import { ChevronDown, ClipboardPaste, Download, FileDown, FolderInput, FolderPlus, Link2, Maximize, Paperclip, Pencil, Plus, Redo2, Search, Send, StickyNote, Trash2, TreePine, Undo2, UserPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { addFiles, addItems, newNote, pasteNow } from '../board/add';
+import { addFiles, addItems, newFolder, newNote, pasteNow } from '../board/add';
 import { readIncoming, saveBackup, saveGedcom } from '../data/exchange';
 import { canPaste, hostOf, pickFiles, TRIAL } from '../data/files';
 import { LinkForm } from '../fiche/Docs';
@@ -265,6 +265,7 @@ export function Tools() {
         </button>
         <Tool label="Note" title="Écrire une note, ou double-clic sur le tableau" icon={<StickyNote size={16} />} onClick={() => newNote()} />
         <Tool label="Image, PDF" title="Ajouter des fichiers, ou les déposer ici" icon={<Paperclip size={16} />} onClick={() => void pickFiles().then((f) => addFiles(f, null))} />
+        <Tool label="Dossier" title="Créer un dossier, pour y ranger des images et des notes" icon={<FolderPlus size={16} />} onClick={() => newFolder(null)} />
         <Tool label="Lien" title="Ajouter un lien" icon={<Link2 size={16} />} onClick={() => setLinking(true)} />
         {canPaste && <Tool label="Coller" title="Coller une capture, un lien ou du texte (Ctrl+V)" icon={<ClipboardPaste size={16} />} onClick={() => void pasteNow(null)} />}
       </div>
@@ -283,7 +284,7 @@ export function Tools() {
 }
 function Tool({ label, title, icon, onClick }: { label: string; title: string; icon: ReactNode; onClick(): void }) {
   return (
-    <button type="button" title={title} aria-label={label} onClick={onClick} className="flex h-10 items-center gap-2 rounded-full px-3.5 font-medium whitespace-nowrap text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink max-sm:px-3">
+    <button type="button" title={title} aria-label={label} onClick={onClick} className="flex h-10 items-center gap-2 rounded-full px-3.5 font-medium whitespace-nowrap text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink max-sm:px-2.5">
       {icon} <span className="max-md:hidden">{label}</span>
     </button>
   );

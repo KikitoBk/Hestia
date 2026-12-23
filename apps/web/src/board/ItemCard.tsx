@@ -1,24 +1,23 @@
-import type { Item, Rect } from '@hestia/model';
+import { papers, removeItem as dropItem, type Item, type Rect } from '@hestia/model';
 import { NodeResizeControl, type Node, type NodeProps } from '@xyflow/react';
 import { ExternalLink, File, FileText, Link2, Trash2 } from 'lucide-react';
 import { memo } from 'react';
+import { FolderFace } from '../components/FolderFace';
 import { Prose } from '../components/Fields';
 import { downloadItem, hostOf, sizeText, useFileUrl, webUrl } from '../data/files';
-import { commit, patch, patchUi, say, useStore } from '../state/store';
+import { commit, openPage, patch, patchUi, say, useStore } from '../state/store';
 
-export type ItemNode = Node<{ item: Item; locked: boolean; onResized(id: string, box: Rect): void }, 'item'>;
+export type ItemNode = Node<{ item: Item; locked: boolean; target: boolean; onResized(id: string, box: Rect): void }, 'item'>;
 
 export const removeItem = (item: Item) => {
-  commit((d) => {
-    d.drop(item.id);
-    const owner = item.target && d.get(item.target);
-    if (owner && owner.kind === 'person' && owner.portrait === item.id) d.put({ ...owner, portrait: null });
-  });
-  say(item.type === 'note' ? 'Note supprimée.' : 'Document supprimé.', { undo: true });
+  const held = papers(useStore.getState().kin, item.id);
+  commit((d) => dropItem(d, item.id));
+  say(item.type === 'note' ? 'Note supprimée.' : item.type === 'folder' ? `Dossier supprimé${held ? ' avec ce qu’il contenait' : ''}.` : 'Document supprimé.', { undo: true });
 };
 /** Shows a picture or a PDF here, a link in its own tab; any other file is saved, never run. */
 export function openItem(item: Item) {
-  if (item.type === 'image' || item.type === 'pdf') patchUi({ viewing: item.id });
+  if (item.type === 'folder') openPage(item.id);
+  else if (item.type === 'image' || item.type === 'pdf') patchUi({ viewing: item.id });
   else if (item.type === 'file') void downloadItem(item);
   else if (item.type === 'link') {
     const url = webUrl(item.url);
@@ -28,7 +27,7 @@ export function openItem(item: Item) {
 
 /** Something put straight on the board, that belongs to nobody. */
 export const ItemCard = memo(function ItemCard({ id, data, dragging }: NodeProps<ItemNode>) {
-  const { item, locked, onResized } = data;
+  const { item, locked, target, onResized } = data;
   const writing = useStore((s) => s.writing === id);
   return (
     <div className={`group/item relative h-full w-full ${dragging ? 'opacity-90' : ''}`} data-item={item.type}>
@@ -52,6 +51,10 @@ export const ItemCard = memo(function ItemCard({ id, data, dragging }: NodeProps
             )}
           </div>
         </div>
+      ) : item.type === 'folder' ? (
+        <button type="button" aria-label={`Ouvrir le dossier ${item.title}`} onClick={() => openItem(item)} className="block h-full w-full">
+          <FolderFace folder={item} lit={target} />
+        </button>
       ) : item.type === 'image' ? (
         <Picture item={item} />
       ) : (

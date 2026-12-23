@@ -50,5 +50,9 @@ export function sampleTree(): Rec[] {
   note(union('emile', 'odette'), 'Le mariage', 'Repas à la guinguette, au bord de la Loire. Odette avait cousu sa robe elle-même.');
   note(ids.get('henri')!, 'Son bateau', '« La Marie-Jeanne », immatriculée à La Rochelle.');
   draft.put(blankItem({ type: 'note', title: 'À vérifier', text: 'L’acte de naissance de Berthe : 1902 ou 1903 ?', spot: { x: 250, y: -20, w: 220, h: 118, near: ids.get('berthe')! } }));
+  const folder = blankItem({ type: 'folder', title: 'Lettres d’Henri', spot: { x: 0, y: -190, w: 200, h: 150, near: ids.get('henri')! } });
+  draft.put(folder);
+  note(folder.id, 'Dakar, mars 1954', '« Ma chère maman, la mer est belle et le cuisinier est breton. »');
+  note(folder.id, 'Boulogne, novembre 1955', 'Il annonce qu’il rentre pour de bon, et qu’il a rencontré une institutrice à Royan.');
   return [...draft.now().values()];
 }

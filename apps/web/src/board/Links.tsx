@@ -1,4 +1,4 @@
-import { routes, type Id, type Kin, type Layout } from '@hestia/model';
+import { papers, routes, type Id, type Kin, type Layout } from '@hestia/model';
 import { Paperclip } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { shortWhen } from '@hestia/model';
@@ -29,7 +29,7 @@ export const Links = memo(function Links({ kin, layout, lit }: { kin: Kin; layou
       {[...layout.unions].map(([id, at]) => {
         const union = kin.union(id);
         if (!union) return null;
-        const papers = kin.itemsOf(id).length;
+        const held = papers(kin, id);
         const year = shortWhen(union.start.date);
         const beside = at.under === null && union.partners.length === 2;
         return (
@@ -45,10 +45,10 @@ export const Links = memo(function Links({ kin, layout, lit }: { kin: Kin; layou
             <span className={`grid size-4 place-items-center rounded-full border-2 transition-transform group-hover:scale-125 ${union.end ? 'border-[#c08a4a] bg-[#1d140c]' : 'border-[#1d140c] bg-[#ffd590]'}`}>
               {union.type !== 'marriage' && !union.end && <span className="size-1.5 rounded-full bg-[#1d140c]" />}
             </span>
-            {(year || papers > 0) && beside && (
+            {(year || held > 0) && beside && (
               <span className="mt-0.5 flex items-center gap-0.5 rounded-md bg-[#160e08]/80 px-1 text-[12.5px] leading-[16px] text-ink-muted">
                 {year}
-                {papers > 0 && <Paperclip size={10} />}
+                {held > 0 && <Paperclip size={10} />}
               </span>
             )}
           </button>

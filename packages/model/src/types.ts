@@ -60,7 +60,7 @@ export interface ChildLink {
   nature: Nature;
 }
 
-export type ItemType = 'note' | 'image' | 'pdf' | 'file' | 'link';
+export type ItemType = 'note' | 'image' | 'pdf' | 'file' | 'link' | 'folder';
 
 /** Place on the board of an item that belongs to nobody. */
 export interface Spot {
@@ -72,12 +72,12 @@ export interface Spot {
   near: Id | null;
 }
 
-/** A note, picture, document or link: in someone's page, a union's, a child link's, or free on the board. */
+/** A note, picture, document, link, or a folder of them: in someone's page, a union's, a child link's, a folder, or free on the board. */
 export interface Item {
   id: Id;
   kind: 'item';
   type: ItemType;
-  /** Person, union or child link it documents; null when it sits on the board. */
+  /** Person, union or child link it documents, or the folder it is in; null when it sits on the board. */
   target: Id | null;
   spot: Spot | null;
   title: string;

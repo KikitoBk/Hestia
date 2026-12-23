@@ -263,6 +263,53 @@ describe('who is shown', () => {
   });
 });
 
+describe('folders', () => {
+  const item = (id: string, target: string | null, type: M.ItemType = 'note') => M.blankItem({ id, target, type, text: id });
+  const recs = new Map(family('a+b>c'));
+  for (const i of [item('box', 'a', 'folder'), item('inner', 'box', 'folder'), item('n1', 'box'), item('n2', 'inner'), item('pic', 'inner', 'image'), item('other', 'a', 'folder')]) recs.set(i.id, i);
+  recs.set('a', person('a', { portrait: 'pic', dead: true }));
+  const kin = M.readKin(recs);
+  it('hold items and folders', () => {
+    expect(M.contents(kin, 'a').map((i) => i.id).sort()).toEqual(['box', 'inner', 'n1', 'n2', 'other', 'pic']);
+    expect(M.papers(kin, 'a')).toBe(3);
+    expect(M.outermost(kin, kin.item('n2')!).id).toBe('box');
+  });
+  it('never go into themselves', () => {
+    expect(M.canMove(kin, 'box', 'inner')).toBe(false);
+    expect(M.canMove(kin, 'box', 'box')).toBe(false);
+    expect(M.canMove(kin, 'n1', 'box')).toBe(false);
+    expect(M.canMove(kin, 'inner', 'other')).toBe(true);
+  });
+  it('move with what they hold; a portrait stays while it is in the same page', () => {
+    const d = new M.Draft(recs);
+    M.moveItem(d, 'inner', 'other');
+    expect(d.get('a')).toMatchObject({ portrait: 'pic' });
+    M.moveItem(d, 'other', 'b');
+    expect(M.papers(M.readKin(d.now()), 'b')).toBe(2);
+    expect(d.get('a')).toMatchObject({ portrait: null });
+    M.moveItem(d, 'n1', null, { x: 0, y: 0, w: 1, h: 1, near: null });
+    expect(M.readKin(d.now()).loose.map((i) => i.id)).toEqual(['n1']);
+  });
+  it('leave with their owner, or alone', () => {
+    const d = new M.Draft(recs);
+    M.removeItem(d, 'inner');
+    expect([...d.now().keys()].filter((k) => ['inner', 'n2', 'pic'].includes(k))).toEqual([]);
+    expect(d.get('a')).toMatchObject({ portrait: null });
+    expect(M.apply(d.now(), M.invert(d.changes()))).toEqual(recs);
+    const e = new M.Draft(recs);
+    M.removePerson(e, 'a');
+    expect(M.readKin(e.now()).loose).toEqual([]);
+    expect([...e.now().values()].some((r) => r.kind === 'item')).toBe(false);
+  });
+  it('keep what they hold private, and give it to a GEDCOM', () => {
+    const living = new Map(recs).set('a', person('a', { birth: { date: '1990', place: '' } }));
+    expect(M.forFamily(living, { livingDetails: false, board: true }).some((r) => r.kind === 'item')).toBe(false);
+    const loose = new Map(recs).set('box', { ...item('box', null, 'folder') });
+    expect(M.forFamily(loose, { livingDetails: true, board: false }).map((r) => r.id)).not.toContain('n2');
+    expect(M.exportGedcom(recs, 't')).toContain('1 NOTE n2');
+  });
+});
+
 describe('what the family receives', () => {
   it('keeps the details of the living home', () => {
     const recs = new Map(M.sampleTree().map((r) => [r.id, r]));

@@ -112,6 +112,17 @@ test('a screenshot, a link and a note go into the open page', async ({ page }) =
   await expect(fiche(page)).toBeVisible();
 });
 
+test('closing the page while writing loses nothing', async ({ page }) => {
+  await first(page);
+  await card(page, 'Louise').click();
+  await fiche(page).getByRole('button', { name: 'Note', exact: true }).click();
+  await expect(page.getByLabel('Texte de la note')).toBeFocused();
+  await page.keyboard.type('Dernier mot');
+  await page.reload();
+  await card(page, 'Louise').click();
+  await expect(fiche(page).getByLabel('Texte de la note')).toHaveValue('Dernier mot');
+});
+
 test('a pdf is kept and shown', async ({ page }) => {
   await first(page);
   await card(page, 'Louise').click();
@@ -161,6 +172,62 @@ test('notes on the board stay by their person, and can go into a page', async ({
   await expect(note).toHaveCount(0);
   await card(page, 'Louise').click();
   await expect(fiche(page).getByLabel('Texte de la note')).toHaveValue('Chercher le livret de famille');
+});
+
+test('folders hold pictures and notes, in a page and on the board', async ({ page }) => {
+  await first(page);
+  await card(page, 'Louise').click();
+  await copyPicture(page);
+  await page.keyboard.press('Control+V');
+  await expect(fiche(page).getByRole('button', { name: 'Voir l’image' })).toBeVisible();
+  await fiche(page).getByRole('button', { name: 'Dossier', exact: true }).click();
+  await expect(page.getByLabel('Nom du dossier')).toBeFocused();
+  await page.keyboard.type('Vacances');
+  await page.keyboard.press('Enter');
+  await fiche(page).getByRole('button', { name: 'Note', exact: true }).click();
+  await expect(page.getByLabel('Texte de la note')).toBeFocused();
+  await page.keyboard.type('Au bord de la mer');
+  await fiche(page).getByRole('button', { name: 'Louise Martin' }).click();
+  const folder = fiche(page).getByRole('button', { name: 'Ouvrir le dossier Vacances' });
+  await expect(folder).toContainText('1 élément');
+
+  // The picture goes in by dragging it, and stays the portrait.
+  await fiche(page).getByRole('button', { name: 'Voir l’image' }).dragTo(folder);
+  await expect(folder).toContainText('2 éléments');
+  await expect(fiche(page).getByRole('button', { name: 'Voir l’image' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(card(page, 'Louise').locator('img')).toBeVisible();
+
+  // Onto the board, with what it holds; then a loose note goes in.
+  await card(page, 'Louise').click();
+  await folder.click();
+  await fiche(page).getByRole('button', { name: 'Autres actions' }).click();
+  await page.getByRole('menuitem', { name: 'Mettre sur le tableau' }).click();
+  await page.keyboard.press('Escape');
+  const loose = page.locator('[data-item="folder"]');
+  await expect(loose).toContainText('2 éléments');
+  await expect(card(page, 'Louise').locator('img')).toHaveCount(0);
+  await page.getByTestId('board').dblclick({ position: { x: 1050, y: 620 } });
+  await expect(page.getByLabel('Texte de la note')).toBeFocused();
+  await page.keyboard.type('Une adresse');
+  await page.mouse.click(200, 400);
+  const from = (await page.locator('[data-item="note"]').boundingBox())!;
+  const to = (await loose.boundingBox())!;
+  await page.mouse.move(from.x + 60, from.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 90, to.y + 100, { steps: 8 });
+  await page.mouse.up();
+  await expect(loose).toContainText('3 éléments');
+
+  await page.reload();
+  await loose.getByRole('button', { name: /Ouvrir/ }).click();
+  await expect(fiche(page).getByLabel('Texte de la note')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await loose.hover();
+  await loose.getByRole('button', { name: 'Supprimer' }).click();
+  await expect(loose).toHaveCount(0);
+  await page.keyboard.press('Control+Z');
+  await expect(loose).toContainText('3 éléments');
 });
 
 test('everything can be undone', async ({ page }) => {
