@@ -64,6 +64,8 @@ interface State {
   /** Bumped to bring `here` into view. */
   seek: number;
   toast: Toast | null;
+  /** Goes to the new version of the app, when there is one. Not a toast: nothing else may wipe it away. */
+  update: (() => void) | null;
   /** Note of the board being written in. */
   writing: Id | null;
 }
@@ -91,6 +93,7 @@ export const useStore = create<State>(() => ({
   whole: false,
   seek: 0,
   toast: null,
+  update: null,
   writing: null,
 }));
 const { getState: get, setState: set } = useStore;

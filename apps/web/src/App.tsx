@@ -112,12 +112,14 @@ function Welcome({ bare }: { bare: boolean }) {
 }
 
 function ToastBar() {
-  const toast = useStore((s) => s.toast);
+  const said = useStore((s) => s.toast);
+  const update = useStore((s) => s.update);
+  const toast = said ?? (update && { id: 0, text: 'Une nouvelle version de Hestia est prête.', undo: false, action: { label: 'Recharger', run: update } });
   useEffect(() => {
     if (!toast || toast.action) return;
     const t = setTimeout(() => patchUi({ toast: null }), 3500 + toast.text.length * 45);
     return () => clearTimeout(t);
-  }, [toast]);
+  }, [toast?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!toast) return null;
   return (
     <div role="status" key={toast.id} className="glass-strong animate-pop fixed bottom-20 left-1/2 z-[80] flex w-max max-w-[min(520px,calc(100vw-24px))] -translate-x-1/2 items-center gap-3 rounded-2xl py-2.5 pr-2.5 pl-4">
@@ -128,7 +130,7 @@ function ToastBar() {
         </button>
       )}
       {toast.action && (
-        <button type="button" aria-label="Fermer" onClick={() => patchUi({ toast: null })} className="shrink-0 rounded-lg p-1.5 text-ink-faint hover:text-ink">
+        <button type="button" aria-label="Fermer" onClick={() => patchUi(said ? { toast: null } : { update: null })} className="shrink-0 rounded-lg p-1.5 text-ink-faint hover:text-ink">
           <X size={15} />
         </button>
       )}
