@@ -10,7 +10,15 @@ import { Share } from './components/Share';
 import { Fiche } from './fiche/Fiche';
 import { closeMap, deviceTrees, isBare, openSample, patchUi, redo, say, takeFromDevice, undo, useStore } from './state/store';
 
-const MapView = lazy(() => import('./map/MapView'));
+const MapView = lazy(() => import('./map/MapView').catch(() => ({ default: NoMap })));
+/** Its files did not come: no network the first time, or a newer version of the site. */
+function NoMap() {
+  return (
+    <p role="alert" className="absolute inset-0 grid place-items-center bg-bg px-8 text-center text-ink-muted">
+      La carte n’a pas pu être chargée. Vérifiez la connexion, puis rechargez la page.
+    </p>
+  );
+}
 
 export function App() {
   const { ready, readonly, recs, kin, open, viewing, adding, dialog, view } = useStore();

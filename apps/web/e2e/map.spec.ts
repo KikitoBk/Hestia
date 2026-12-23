@@ -230,3 +230,27 @@ test('on a phone, the list is a sheet over the map', async ({ page, context }) =
   expect(bar.x).toBeGreaterThanOrEqual(0);
   expect(bar.x + bar.width).toBeLessThanOrEqual(screen.width);
 });
+
+test('without WebGL, or without its files, the map says so and the app goes on', async ({ page, context }) => {
+  await services(context);
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      return kind.startsWith('webgl') ? null : (real as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+    } as typeof real;
+  });
+  await sample(page);
+  await page.getByRole('button', { name: 'Carte' }).click();
+  await expect(page.getByRole('alert')).toContainText('WebGL');
+  await expect(panel(page).getByRole('button', { name: /Grande Guerre/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Arbre', exact: true }).click();
+  await expect(card(page, 'Auguste')).toBeVisible();
+
+  const other = await context.newPage();
+  await other.route('**/MapView-*.js', (route) => route.abort());
+  await other.goto('/');
+  await other.getByRole('button', { name: 'Carte' }).click();
+  await expect(other.getByRole('alert')).toContainText('n’a pas pu être chargée');
+  await other.getByRole('button', { name: 'Arbre', exact: true }).click();
+  await expect(card(other, 'Auguste')).toBeVisible();
+});

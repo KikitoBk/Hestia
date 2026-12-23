@@ -160,11 +160,15 @@ export default function MapView() {
 
   const seen = useMemo(() => events.filter((e) => !hidden.has(e.kind) && (year === null || (yearOfEvent(e) ?? Infinity) <= year)), [events, hidden, year]);
 
-  if (failed) return <div className="grid h-full place-items-center px-6 text-center text-ink-muted">La carte ne peut pas être dessinée par ce navigateur.</div>;
   return (
     <div className={`hestia-map absolute inset-0 bg-bg ${placing ? 'is-placing' : ''}`} data-testid="map">
       {/* Its pins pile up among themselves, under the panels. */}
       <div ref={box} className="isolate h-full w-full" />
+      {failed && (
+        <p role="alert" className="absolute inset-0 grid place-items-center px-8 text-center text-ink-muted sm:pl-[430px]">
+          <span className="max-w-[420px]">Ce navigateur ne sait pas dessiner la carte : il lui faut WebGL, parfois coupé dans ses réglages.</span>
+        </p>
+      )}
       {map && (followed.id ? <JourneyMarks map={map} followed={followed} /> : <FamilyMarks map={map} events={seen} />)}
       {followed.id ? <JourneyPanel key={`panel.${followed.id}`} followed={followed} /> : <FamilyPanel events={events} seen={seen} names={names} />}
       {placing && !readonly ? <PlacingBar /> : followed.id ? <JourneyBar key={`bar.${followed.id}`} stops={followed.stops} /> : <YearBar events={events} />}
