@@ -28,7 +28,7 @@ function fromAnsel(bytes: Uint8Array): string {
   for (const b of bytes) {
     if (ANSEL_MARKS[b]) marks += ANSEL_MARKS[b];
     else {
-      out += (b < 0x80 ? String.fromCharCode(b) : (ANSEL_SIGNS[b] ?? '\ufffd')) + marks;
+      out += (b < 0x80 ? String.fromCharCode(b) : (ANSEL_SIGNS[b] ?? '?')) + marks;
       marks = '';
     }
   }
