@@ -1,5 +1,5 @@
-import { FolderInput, Sprout, UserPlus } from 'lucide-react';
-import { useEffect } from 'react';
+import { FolderInput, Sprout, TreePine, UserPlus, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { onPaste } from './board/add';
 import { Board } from './board/Board';
 import { AddPerson } from './components/AddPerson';
@@ -8,7 +8,7 @@ import { mainButton, quietButton } from './components/Dialog';
 import { Lightbox } from './components/Lightbox';
 import { Share } from './components/Share';
 import { Fiche } from './fiche/Fiche';
-import { openSample, patchUi, redo, undo, useStore } from './state/store';
+import { deviceTrees, openSample, patchUi, redo, say, takeFromDevice, undo, useStore } from './state/store';
 
 export function App() {
   const { ready, readonly, recs, kin, open, viewing, adding, dialog } = useStore();
@@ -52,6 +52,12 @@ export function App() {
 }
 
 function Welcome({ bare }: { bare: boolean }) {
+  const host = useStore((s) => s.host);
+  const [here, setHere] = useState<Awaited<ReturnType<typeof deviceTrees>>>([]);
+  const [taking, setTaking] = useState(false);
+  useEffect(() => {
+    if (host) void deviceTrees().then(setHere);
+  }, [host]);
   if (!bare) return null;
   return (
     <div className="pointer-events-none absolute inset-0 grid place-items-center px-5 pb-10">
@@ -69,6 +75,34 @@ function Welcome({ bare }: { bare: boolean }) {
             <FolderInput size={16} /> Importer un arbre
           </button>
         </div>
+        {here.length > 0 && (
+          <div className="mx-auto mt-7 max-w-[380px] border-t border-line pt-5">
+            <p className="mb-2.5 text-ink-muted">Ou reprendre un arbre commencé dans Hestia sur cet appareil</p>
+            {here.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                disabled={taking}
+                onClick={() => {
+                  setTaking(true);
+                  void takeFromDevice(t.id).then(
+                    () => say('L’arbre est dans Alvéa.'),
+                    () => {
+                      setTaking(false);
+                      say('Cet arbre n’a pas pu être repris. Sauvegardez-le dans un fichier depuis Hestia, puis importez ce fichier ici.');
+                    },
+                  );
+                }}
+                className={`${quietButton} mb-2 w-full disabled:opacity-60`}
+              >
+                <TreePine size={16} /> <span className="truncate">{t.title}</span>
+                <span className="shrink-0 font-normal text-ink-faint">
+                  {t.people} personne{t.people > 1 ? 's' : ''}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         <button type="button" onClick={() => void openSample()} className="mt-5 inline-flex items-center gap-2 rounded-lg px-3 py-1.5 font-medium text-ink-muted hover:text-ink">
           <Sprout size={15} /> Voir un exemple
         </button>
@@ -91,6 +125,11 @@ function ToastBar() {
       {(toast.undo || toast.action) && (
         <button type="button" onClick={() => (toast.action ? toast.action.run() : undo())} className="shrink-0 rounded-lg px-2.5 py-1 font-semibold text-amber hover:bg-amber-soft">
           {toast.action?.label ?? 'Annuler'}
+        </button>
+      )}
+      {toast.action && (
+        <button type="button" aria-label="Fermer" onClick={() => patchUi({ toast: null })} className="shrink-0 rounded-lg p-1.5 text-ink-faint hover:text-ink">
+          <X size={15} />
         </button>
       )}
     </div>

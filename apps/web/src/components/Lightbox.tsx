@@ -40,6 +40,7 @@ export function Lightbox({ id }: { id: Id }) {
       </header>
       <div className="relative grid min-h-0 flex-1 place-items-center p-3 pt-0" onClick={(e) => e.target === e.currentTarget && close()}>
         {item.type === 'image' && url && <img src={url} alt={item.title} className="max-h-full max-w-full rounded-lg object-contain" />}
+        {!url && <p className="max-w-[340px] text-center text-ink-muted">Ce document n’est pas encore sur cet appareil. Il s’ouvrira avec le réseau, une fois envoyé par l’appareil qui l’a ajouté.</p>}
         {inline && url && <iframe src={url} title={item.title || 'PDF'} className="h-full w-full max-w-[1100px] rounded-lg border-0 bg-white" />}
         {item.type === 'pdf' && !inline && url && (
           <a href={url} target="_blank" rel="noreferrer" className="btn-amber flex h-11 items-center gap-2 rounded-xl px-5 font-semibold">

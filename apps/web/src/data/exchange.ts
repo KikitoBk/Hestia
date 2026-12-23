@@ -4,7 +4,6 @@ import {
   forFamily,
   importGedcom,
   itemForFile,
-  newId,
   type Item,
   type Rec,
   type Recs,
@@ -62,19 +61,28 @@ export async function readIncoming(storage: Storage, file: File): Promise<Incomi
   return fromGedcom(name, files[ged]!, files);
 }
 
+/** The same records, with their files kept in this storage: each storage names files its own way. */
+export async function bringFiles(storage: Storage, recs: readonly Rec[], read: (key: string) => Promise<Blob | null>): Promise<Rec[]> {
+  const out: Rec[] = [];
+  for (const r of recs) {
+    if (r.kind !== 'item' || !r.blob) {
+      out.push(r);
+      continue;
+    }
+    const [file, small] = [await read(r.blob), r.thumb ? await read(r.thumb) : null];
+    const blob = file && (await storage.putFile(file));
+    out.push({ ...r, blob, thumb: blob && small ? await storage.putFile(small, blob) : null, file: r.file || (file as File | null)?.name || '' });
+  }
+  return out;
+}
+
 async function fromBackup(storage: Storage, files: Unzipped): Promise<Incoming> {
   const data = JSON.parse(strFromU8(files['tree.json']!)) as { hestia: number; title: string; recs: Rec[]; types: Record<string, { type: string; name: string }> };
   if (data.hestia !== 1) throw new Error('newer version');
-  // New ids for the files: the same backup may be opened twice.
-  const ids = new Map<string, string>();
-  for (const key of keysOf(data.recs)) {
+  const recs = await bringFiles(storage, data.recs, async (key) => {
     const bytes = files[`files/${key}`];
-    if (!bytes) continue;
-    const id = newId();
-    ids.set(key, id);
-    await storage.putFile(id, new File([bytes as BlobPart], data.types[key]?.name ?? '', { type: data.types[key]?.type ?? '' }));
-  }
-  const recs = data.recs.map((r) => (r.kind === 'item' ? { ...r, blob: ids.get(r.blob ?? '') ?? null, thumb: ids.get(r.thumb ?? '') ?? null } : r));
+    return bytes ? new File([bytes as BlobPart], data.types[key]?.name ?? '', { type: data.types[key]?.type ?? '' }) : null;
+  });
   return { title: data.title, recs, people: recs.filter((r) => r.kind === 'person').length, missing: 0 };
 }
 

@@ -4,13 +4,19 @@
   "version": "0.1.0",
   "description": "Hestia — arbres généalogiques sur un tableau infini, avec les documents de chacun.",
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "pnpm --filter @hestia/web dev",
     "build": "pnpm --filter @hestia/web build",
     "test": "pnpm --filter @hestia/model test",
     "typecheck": "pnpm -r typecheck",
-    "e2e": "pnpm --filter @hestia/web e2e"
+    "e2e": "pnpm --filter @hestia/web e2e",
+    "embed": "pnpm --filter @hestia/web embed"
   },
-  "devDependencies": { "typescript": "^7.1.2", "vitest": "^5.1.2" }
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
 }

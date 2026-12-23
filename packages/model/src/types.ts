@@ -87,6 +87,8 @@ export interface Item {
   blob: string | null;
   thumb: string | null;
   mime: string;
+  /** Name of the file it came from, with its extension. */
+  file?: string;
   size: number;
   /** Picture size in pixels. */
   w: number;

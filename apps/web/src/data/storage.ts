@@ -1,4 +1,4 @@
-import type { Change, Id, Rec } from '@hestia/model';
+import { newId, type Change, type Id, type Rec } from '@hestia/model';
 
 export interface TreeInfo {
   id: Id;
@@ -6,6 +6,8 @@ export interface TreeInfo {
   createdAt: string;
   /** Last time a backup file was made. */
   savedAt: string | null;
+  /** It was taken into Alvéa: that copy is the one that goes on. */
+  alvea?: boolean;
 }
 
 /**
@@ -21,7 +23,8 @@ export interface Storage {
   load(tree: Id): Promise<Rec[]>;
   write(tree: Id, changes: readonly Change[]): Promise<void>;
   getFile(key: string): Promise<Blob | null>;
-  putFile(key: string, file: Blob): Promise<void>;
+  /** Keeps a file and names it. `of`: the file it is a small picture of. */
+  putFile(file: Blob, of?: string): Promise<string>;
   /** Forgets files no item of any tree refers to any more. */
   sweep(): Promise<void>;
 }
@@ -97,10 +100,12 @@ class DeviceStorage implements Storage {
     const row = await ask<{ blob: Blob } | undefined>(this.db.transaction('files').objectStore('files').get(key));
     return row?.blob ?? null;
   }
-  async putFile(key: string, blob: Blob) {
+  async putFile(blob: Blob) {
+    const key = newId();
     const t = this.db.transaction('files', 'readwrite');
     t.objectStore('files').put({ blob, at: Date.now() }, key);
     await done(t);
+    return key;
   }
   async sweep() {
     const t = this.db.transaction(['records', 'files'], 'readwrite');
@@ -147,15 +152,18 @@ export class PageStorage implements Storage {
   async getFile(key: string) {
     return this.files.get(key) ?? null;
   }
-  async putFile(key: string, file: Blob) {
+  async putFile(file: Blob) {
+    const key = newId();
     this.files.set(key, file);
+    return key;
   }
   async sweep() {}
 }
 
+export const openDevice = (): Promise<Storage> => DeviceStorage.open();
 export async function openStorage(): Promise<Storage> {
   try {
-    return await DeviceStorage.open();
+    return await openDevice();
   } catch {
     return new PageStorage();
   }

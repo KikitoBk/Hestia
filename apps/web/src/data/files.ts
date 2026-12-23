@@ -1,4 +1,4 @@
-import { blankItem, newId, type Item, type ItemType } from '@hestia/model';
+import { blankItem, type Item, type ItemType } from '@hestia/model';
 import { useEffect, useState } from 'react';
 import type { Storage } from './storage';
 
@@ -58,16 +58,11 @@ export async function takeFile(file: File): Promise<Item> {
   const kept = file.type === mime ? file : new File([file], file.name, { type: mime });
   const picture = mime.startsWith('image/') ? await shrink(kept, THUMB) : null;
   const type: ItemType = picture ? 'image' : mime === 'application/pdf' ? 'pdf' : 'file';
-  const blob = newId();
-  await storage.putFile(blob, kept);
-  let thumb: string | null = null;
-  if (picture && Math.max(picture.w, picture.h) > THUMB) {
-    thumb = newId();
-    await storage.putFile(thumb, picture.blob);
-  }
+  const blob = await storage.putFile(kept);
+  const thumb = picture && Math.max(picture.w, picture.h) > THUMB ? await storage.putFile(picture.blob, blob) : null;
   // Pasted pictures are all called "image.png": no name is better.
   const title = /^image\.\w+$/i.test(file.name) ? '' : file.name.replace(/\.[^.]+$/, '');
-  return blankItem({ type, title, blob, thumb, mime, size: file.size, w: picture?.w ?? 0, h: picture?.h ?? 0 });
+  return blankItem({ type, title, blob, thumb, mime, file: file.name, size: file.size, w: picture?.w ?? 0, h: picture?.h ?? 0 });
 }
 
 const urls = new Map<string, Promise<string | null>>();
@@ -75,7 +70,11 @@ const urls = new Map<string, Promise<string | null>>();
 export function fileUrl(key: string): Promise<string | null> {
   let url = urls.get(key);
   if (!url) {
-    url = storage.getFile(key).then((b) => b && URL.createObjectURL(b));
+    url = storage.getFile(key).then((b) => {
+      // Not on this device yet: asked again next time.
+      if (!b) urls.delete(key);
+      return b && URL.createObjectURL(b);
+    });
     urls.set(key, url);
   }
   return url;
@@ -85,9 +84,12 @@ export function useFileUrl(key: string | null | undefined): string | null {
   useEffect(() => {
     if (!key) return;
     let on = true;
-    void fileUrl(key).then((url) => on && setFound({ key, url }));
+    const load = () => void fileUrl(key).then((url) => on && setFound({ key, url }));
+    load();
+    window.addEventListener('online', load);
     return () => {
       on = false;
+      window.removeEventListener('online', load);
     };
   }, [key]);
   return found && found.key === key ? found.url : null;
@@ -110,7 +112,7 @@ export async function download(blob: Blob, name: string) {
 export async function downloadItem(item: Item) {
   const blob = item.blob && (await storage.getFile(item.blob));
   if (!blob) return;
-  const ext = (blob as File).name?.match(/\.[^.]+$/)?.[0] ?? Object.entries(EXTENSIONS).find(([, m]) => m === item.mime)?.[0].replace(/^/, '.') ?? '';
+  const ext = (item.file || (blob as File).name || '').match(/\.[^.]+$/)?.[0] ?? Object.entries(EXTENSIONS).find(([, m]) => m === item.mime)?.[0].replace(/^/, '.') ?? '';
   await download(blob, `${safeName(item.title || 'document')}${ext}`);
 }
 export const safeName = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim().slice(0, 120) || 'sans titre';

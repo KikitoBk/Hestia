@@ -1,11 +1,12 @@
 import { blankItem, fullName, searchPeople, type Focus, type Id } from '@hestia/model';
-import { ChevronDown, ClipboardPaste, Download, FileDown, FolderInput, FolderPlus, Link2, Maximize, Paperclip, Pencil, Plus, Redo2, Search, Send, StickyNote, Trash2, TreePine, Undo2, UserPlus, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ClipboardPaste, Cloud, CloudAlert, CloudCheck, CloudUpload, Download, FileDown, FolderInput, FolderPlus, Link2, Maximize, Paperclip, Pencil, Plus, Redo2, Search, Send, StickyNote, Trash2, TreePine, Undo2, UserPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { addFiles, addItems, newFolder, newNote, pasteNow } from '../board/add';
 import { readIncoming, saveBackup, saveGedcom } from '../data/exchange';
 import { canPaste, hostOf, pickFiles, TRIAL } from '../data/files';
 import { LinkForm } from '../fiche/Docs';
-import { dropTree, editTree, newTree, openTree, patchUi, receive, redo, say, seek, setFocus, showAll, theStorage, undo, useStore } from '../state/store';
+import type { HostStatus } from '../data/host';
+import { ALVEA, dropTree, editTree, goToAlvea, newTree, openTree, patchUi, receive, redo, saveTyping, say, seek, setFocus, showAll, theStorage, undo, useStore } from '../state/store';
 import { Dialog } from './Dialog';
 import { Face } from './Face';
 import { Menu, MenuGroup, MenuItem } from './Menu';
@@ -46,7 +47,7 @@ export function Logo({ size = 26 }: { size?: number }) {
 const iconButton = 'grid size-10 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent';
 
 export function TopBar() {
-  const { tree, trees, recs, readonly, lasting } = useStore();
+  const { tree, trees, recs, readonly, lasting, host, hostStatus } = useStore();
   const undos = useStore((s) => s.undo.length);
   const redos = useStore((s) => s.redo.length);
   const [renaming, setRenaming] = useState(false);
@@ -56,8 +57,24 @@ export function TopBar() {
 
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-4 max-sm:p-2.5">
-      <div className="liquid pointer-events-auto flex h-12 min-w-0 items-center rounded-full pr-1.5 pl-4">
-        <Logo size={19} />
+      <div className={`liquid pointer-events-auto flex h-12 min-w-0 items-center rounded-full pr-1.5 ${host ? 'pl-1.5' : 'pl-4'}`}>
+        {host ? (
+          <button
+            type="button"
+            aria-label="Retour à Alvéa"
+            title="Retour à Alvéa"
+            onClick={() => {
+              saveTyping();
+              host.leave();
+            }}
+            className="flex h-9 shrink-0 items-center gap-1 rounded-full pr-2.5 pl-1.5 text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink"
+          >
+            <ChevronLeft size={18} />
+            <Logo size={17} />
+          </button>
+        ) : (
+          <Logo size={19} />
+        )}
         {readonly ? (
           <h1 className="font-display truncate px-3 text-[16px] font-semibold">{tree?.title}</h1>
         ) : (
@@ -67,7 +84,7 @@ export function TopBar() {
             buttonClass="ml-1.5 flex h-9 min-w-0 items-center gap-1.5 rounded-full px-2.5 hover:bg-ink/[0.08]"
             button={
               <>
-                <span className="font-display truncate text-[16px] font-semibold">{tree?.title}</span>
+                <span className="font-display truncate text-[16px] font-semibold">{tree?.title || 'Arbre sans nom'}</span>
                 <ChevronDown size={15} className="shrink-0 text-ink-muted" />
               </>
             }
@@ -79,7 +96,7 @@ export function TopBar() {
               };
               return (
                 <>
-                  <MenuGroup title="Arbres">
+                  {!host && <MenuGroup title="Arbres">
                     {trees.map((t) => (
                       <MenuItem key={t.id} icon={<TreePine size={16} />} checked={t.id === tree?.id} onClick={go(() => t.id !== tree?.id && openTree(t))}>
                         {t.title}
@@ -88,7 +105,7 @@ export function TopBar() {
                     <MenuItem icon={<Plus size={16} />} onClick={go(() => newTree('Nouvel arbre').then(() => setRenaming(true)))}>
                       Nouvel arbre
                     </MenuItem>
-                  </MenuGroup>
+                  </MenuGroup>}
                   <MenuGroup title="Cet arbre">
                     <MenuItem icon={<Pencil size={16} />} onClick={go(() => setRenaming(true))}>
                       Renommer
@@ -109,14 +126,21 @@ export function TopBar() {
                     <MenuItem icon={<FileDown size={16} />} disabled={empty || TRIAL} onClick={go(() => saveGedcom(tree!.title, recs))}>
                       Exporter en GEDCOM
                     </MenuItem>
-                    <MenuItem icon={<Trash2 size={16} />} danger onClick={go(() => setDropping(true))}>
-                      Supprimer
-                    </MenuItem>
+                    {ALVEA && (
+                      <MenuItem icon={<CloudUpload size={16} />} onClick={go(goToAlvea)}>
+                        {tree?.alvea ? 'Ouvrir dans Alvéa' : 'Sauvegarder dans Alvéa'}
+                      </MenuItem>
+                    )}
+                    {!host && (
+                      <MenuItem icon={<Trash2 size={16} />} danger onClick={go(() => setDropping(true))}>
+                        Supprimer
+                      </MenuItem>
+                    )}
                   </MenuGroup>
-                  <MenuItem icon={<FolderInput size={16} />} onClick={go(importFile)}>
+                  <MenuItem icon={<FolderInput size={16} />} disabled={Boolean(host) && !empty} onClick={go(importFile)}>
                     Importer un arbre
                   </MenuItem>
-                  {!empty && <p className="px-2.5 pt-1 pb-1 text-[12.5px] text-ink-faint">{TRIAL ? 'Version d’essai : le partage, la sauvegarde et l’export ne marchent que sur le vrai site. N’y mettez pas votre arbre définitif.' : lasting ? `${saved}. L’arbre reste sur cet appareil.` : 'Rien n’est gardé sur cette page : faites une sauvegarde avant de la fermer.'}</p>}
+                  {!empty && <p className="px-2.5 pt-1 pb-1 text-[12.5px] text-ink-faint">{TRIAL ? 'Version d’essai : le partage, la sauvegarde et l’export ne marchent que sur le vrai site. N’y mettez pas votre arbre définitif.' : host ? (hostStatus?.text ?? '') : lasting ? `${saved}. L’arbre reste sur cet appareil.` : 'Rien n’est gardé sur cette page : faites une sauvegarde avant de la fermer.'}</p>}
                 </>
               );
             }}
@@ -126,6 +150,7 @@ export function TopBar() {
 
       <div className="liquid pointer-events-auto flex h-12 shrink-0 items-center gap-0.5 rounded-full px-1">
         <Finder />
+        {host && hostStatus && <HostCloud status={hostStatus} onOpen={() => host.openStatus()} />}
         {!readonly && (
           <>
             <button type="button" aria-label="Annuler" title="Annuler (Ctrl+Z)" disabled={undos === 0} onClick={undo} className={iconButton}>
@@ -183,6 +208,17 @@ export function TopBar() {
   );
 }
 
+
+const CLOUDS = { saved: [CloudCheck, 'text-success'], busy: [CloudUpload, ''], device: [Cloud, 'text-ink-faint'], problem: [CloudAlert, 'text-warning'] } as const;
+/** Whether the tree is safe on the account, as Alvéa says it. */
+function HostCloud({ status, onOpen }: { status: HostStatus; onOpen(): void }) {
+  const [Icon, tone] = CLOUDS[status.kind];
+  return (
+    <button type="button" aria-label={status.text} title={status.text} data-status={status.kind} onClick={onOpen} className={`${iconButton} ${tone}`}>
+      <Icon size={18} />
+    </button>
+  );
+}
 
 /** Finds someone and brings them to the middle. */
 function Finder() {

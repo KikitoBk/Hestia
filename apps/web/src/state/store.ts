@@ -19,9 +19,10 @@ import {
   type Role,
 } from '@hestia/model';
 import { create } from 'zustand';
-import { sentTree, type Incoming } from '../data/exchange';
+import { bringFiles, sentTree, type Incoming } from '../data/exchange';
 import { useFilesFrom } from '../data/files';
-import { openStorage, PageStorage, type Storage, type TreeInfo } from '../data/storage';
+import { findHost, HostStorage, type HestiaHost, type HostStatus } from '../data/host';
+import { openDevice, openStorage, PageStorage, type Storage, type TreeInfo } from '../data/storage';
 
 export interface Toast {
   id: number;
@@ -36,6 +37,9 @@ interface State {
   readonly: boolean;
   /** False when nothing is kept once the page is closed. */
   lasting: boolean;
+  /** Inside Alvéa, which keeps the tree. */
+  host: HestiaHost | null;
+  hostStatus: HostStatus | null;
   trees: TreeInfo[];
   tree: TreeInfo | null;
   recs: Recs;
@@ -69,6 +73,8 @@ export const useStore = create<State>(() => ({
   ready: false,
   readonly: false,
   lasting: true,
+  host: null,
+  hostStatus: null,
   trees: [],
   tree: null,
   recs: EMPTY,
@@ -100,7 +106,9 @@ export const board: { layout: Layout; middle(): { x: number; y: number } } = {
 
 // ---------------------------------------------------------------- other tabs
 
-const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('hestia');
+const host = findHost();
+// In Alvéa, its database tells about the other tabs, and the other devices.
+const channel = host || typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('hestia');
 if (channel) {
   channel.onmessage = (e: MessageEvent<{ tree: Id; changes?: Change[] }>) => {
     const { tree } = get();
@@ -214,6 +222,7 @@ export const patchUi = (s: Partial<State>) => set(s);
 
 const LAST = 'hestia.tree';
 const remember = (id: Id) => {
+  if (host) return;
   try {
     localStorage.setItem(LAST, id);
   } catch {
@@ -256,26 +265,68 @@ export async function dropTree(id: Id) {
   else await newTree('Ma famille');
 }
 
+/** Alvéa, when it is on the same site: it can then read what this device keeps here. */
+export const ALVEA: string | null = !host && /\.github\.io$/.test(location.hostname) ? `${location.origin}/Alvea/` : null;
+export function goToAlvea() {
+  if (ALVEA) location.href = `${ALVEA}?arbre=${get().tree!.id}`;
+}
+
 /** An incoming tree takes the place of an empty one, or opens next to the others. */
 export async function receive(incoming: Incoming) {
   const { recs, tree } = get();
   if (tree && recs.size === 0) {
     await storage.write(tree.id, incoming.recs.map((r) => ({ id: r.id, before: null, after: r })));
-    await editTree({ title: incoming.title || tree.title });
+    // In Alvéa a tree may have been named already.
+    if (!host || !tree.title) await editTree({ title: incoming.title || tree.title });
     await openTree(get().tree!);
-  } else await newTree(incoming.title || 'Arbre importé', incoming.recs);
+  } else if (host) throw new Error('not empty');
+  else await newTree(incoming.title || 'Arbre importé', incoming.recs);
 }
 export const openSample = () => receive({ title: 'Famille Vautrin (exemple)', recs: sampleTree(), people: 0, missing: 0 });
 
 /** Leaving the page, or the app on a phone: what is being typed is saved first. */
-const saveTyping = () => (document.activeElement as HTMLElement | null)?.blur?.();
+export const saveTyping = () => (document.activeElement as HTMLElement | null)?.blur?.();
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', saveTyping);
   window.addEventListener('pagehide', saveTyping);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveTyping());
 }
 
+/** The trees made in Hestia itself, on this device, that Alvéa has not taken yet. */
+export async function deviceTrees(): Promise<Array<TreeInfo & { people: number }>> {
+  try {
+    const device = await openDevice();
+    const all = await Promise.all((await device.trees()).map(async (t) => ({ ...t, people: (await device.load(t.id)).filter((r) => r.kind === 'person').length })));
+    return all.filter((t) => t.people > 0 && !t.alvea);
+  } catch {
+    return [];
+  }
+}
+/** Brings one of them here, files included. The original stays where it was, marked. */
+export async function takeFromDevice(id: Id) {
+  const device = await openDevice();
+  const info = (await device.trees()).find((t) => t.id === id);
+  if (!info) return;
+  const recs = await bringFiles(storage, await device.load(id), (key) => device.getFile(key));
+  await receive({ title: info.title, recs, people: 0, missing: 0 });
+  await written();
+  await device.putTree({ ...info, alvea: true });
+}
+
+async function startHosted(host: HestiaHost) {
+  storage = new HostStorage(host, (changes) => show(apply(get().recs, changes)));
+  useFilesFrom(storage);
+  const [tree] = await storage.trees();
+  set({ host, readonly: host.locked, trees: [tree!] });
+  await openTree(tree!);
+  host.watchStatus((hostStatus) => set({ hostStatus }));
+  (window as { hestiaFlush?: () => void }).hestiaFlush = saveTyping;
+  if (host.take && get().recs.size === 0) await takeFromDevice(host.take);
+  set({ ready: true });
+}
+
 export async function start() {
+  if (host) return startHosted(host);
   const sent = sentTree();
   if (sent) {
     storage = new PageStorage(sent.files);
@@ -302,4 +353,5 @@ export async function start() {
   await openTree(trees.find((t) => t.id === last) ?? trees[0]!);
   set({ ready: true });
   void storage.sweep().catch(() => undefined);
+  if (get().tree?.alvea) say('Cet arbre continue dans Alvéa. Ce que vous changez ici n’y va pas.', { action: { label: 'Ouvrir Alvéa', run: goToAlvea } });
 }
