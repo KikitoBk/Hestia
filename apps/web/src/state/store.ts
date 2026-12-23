@@ -1,0 +1,293 @@
+import {
+  apply,
+  Draft,
+  invert,
+  newId,
+  placeItems,
+  readKin,
+  sampleTree,
+  spotAt,
+  type Change,
+  type Focus,
+  type Id,
+  type Item,
+  type Kin,
+  type Layout,
+  type Rec,
+  type Recs,
+  type Rect,
+  type Role,
+} from '@hestia/model';
+import { create } from 'zustand';
+import { sentTree, type Incoming } from '../data/exchange';
+import { useFilesFrom } from '../data/files';
+import { openStorage, PageStorage, type Storage, type TreeInfo } from '../data/storage';
+
+export interface Toast {
+  id: number;
+  text: string;
+  undo?: boolean;
+  action?: { label: string; run(): void };
+}
+
+interface State {
+  ready: boolean;
+  /** The page sent to the family: looked at, never changed. */
+  readonly: boolean;
+  /** False when nothing is kept once the page is closed. */
+  lasting: boolean;
+  trees: TreeInfo[];
+  tree: TreeInfo | null;
+  recs: Recs;
+  kin: Kin;
+  undo: Array<{ changes: Change[]; key: string | null }>;
+  redo: Change[][];
+
+  /** The page that is open: a person, a union or a child link. */
+  open: Id | null;
+  /** Picture or PDF shown full screen. */
+  viewing: Id | null;
+  /** The person the board turns around: last opened, found or added. */
+  here: Id | null;
+  focus: Focus;
+  /** Adding someone: how they relate to `from`. */
+  adding: { role: Role; from: Id | null } | null;
+  dialog: 'share' | 'welcome' | null;
+  /** Bumped to frame the whole board again. */
+  frame: number;
+  /** That framing shows everything, however small. */
+  whole: boolean;
+  /** Bumped to bring `here` into view. */
+  seek: number;
+  toast: Toast | null;
+  /** Note of the board being written in. */
+  writing: Id | null;
+}
+
+const EMPTY: Recs = new Map();
+export const useStore = create<State>(() => ({
+  ready: false,
+  readonly: false,
+  lasting: true,
+  trees: [],
+  tree: null,
+  recs: EMPTY,
+  kin: readKin(EMPTY),
+  undo: [],
+  redo: [],
+  open: null,
+  viewing: null,
+  here: null,
+  focus: 'all',
+  adding: null,
+  dialog: null,
+  frame: 0,
+  whole: false,
+  seek: 0,
+  toast: null,
+  writing: null,
+}));
+const { getState: get, setState: set } = useStore;
+
+let storage: Storage = new PageStorage();
+export const theStorage = () => storage;
+
+/** Where things stand on the board right now. Set by the board, read when an item is put down. */
+export const board: { layout: Layout; middle(): { x: number; y: number } } = {
+  layout: { people: new Map(), unions: new Map(), bounds: { x: 0, y: 0, w: 0, h: 0 } },
+  middle: () => ({ x: 0, y: 0 }),
+};
+
+// ---------------------------------------------------------------- other tabs
+
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('hestia');
+if (channel) {
+  channel.onmessage = (e: MessageEvent<{ tree: Id; changes?: Change[] }>) => {
+    const { tree } = get();
+    if (e.data.changes && e.data.tree === tree?.id) show(apply(get().recs, e.data.changes));
+    else if (!e.data.changes) void storage.trees().then((trees) => set({ trees, tree: trees.find((t) => t.id === tree?.id) ?? get().tree }));
+  };
+}
+
+// ---------------------------------------------------------------- writing
+
+function show(recs: Recs) {
+  const { open, viewing, here } = get();
+  const kept = (id: Id | null) => (id && recs.has(id) ? id : null);
+  set({ recs, kin: readKin(recs), open: kept(open), viewing: kept(viewing), here: kept(here) });
+}
+
+let queue: Promise<unknown> = Promise.resolve();
+function keep(changes: readonly Change[]) {
+  const tree = get().tree;
+  if (!tree) return;
+  queue = queue
+    .then(() => storage.write(tree.id, changes))
+    .then(() => channel?.postMessage({ tree: tree.id, changes }))
+    .catch(() => say('Ce changement n’a pas pu être enregistré sur cet appareil. Faites une sauvegarde depuis le menu.'));
+}
+
+/** Writes one step, that can be undone. Steps with the same `key`, one after the other, count as one. */
+export function commit(write: (draft: Draft) => void, key: string | null = null): void {
+  if (get().readonly) return;
+  const draft = new Draft(get().recs);
+  write(draft);
+  const changes = draft.changes();
+  if (changes.length === 0) return;
+  const { undo } = get();
+  const last = undo.at(-1);
+  if (key && last?.key === key) {
+    const merged = new Map(last.changes.map((c) => [c.id, c]));
+    for (const c of changes) merged.set(c.id, { ...c, before: merged.has(c.id) ? merged.get(c.id)!.before : c.before });
+    set({ undo: [...undo.slice(0, -1), { changes: [...merged.values()], key }], redo: [] });
+  } else set({ undo: [...undo.slice(-199), { changes, key }], redo: [] });
+  // "Annuler" in an older message would now undo something else.
+  if (get().toast?.undo) set({ toast: null });
+  show(draft.now());
+  keep(changes);
+}
+/** Changes some fields of a record. */
+export function patch<T extends Rec>(id: Id, change: Partial<T>, key: string | null = null) {
+  commit((d) => {
+    const r = d.get(id);
+    if (r && Object.entries(change).some(([k, v]) => JSON.stringify(r[k as keyof Rec]) !== JSON.stringify(v))) d.put({ ...r, ...change } as Rec);
+  }, key);
+}
+
+export function undo() {
+  const last = get().undo.at(-1);
+  if (!last) return;
+  const back = invert(last.changes);
+  set({ undo: get().undo.slice(0, -1), redo: [...get().redo, last.changes], toast: null });
+  show(apply(get().recs, back));
+  keep(back);
+}
+export function redo() {
+  const last = get().redo.at(-1);
+  if (!last) return;
+  set({ redo: get().redo.slice(0, -1), undo: [...get().undo, { changes: last, key: null }] });
+  show(apply(get().recs, last));
+  keep(last);
+}
+
+let toasts = 0;
+export function say(text: string, more: Partial<Toast> = {}) {
+  set({ toast: { id: ++toasts, text, ...more } });
+}
+
+/** Puts an item on the board, close to a point, and says where it ended up. */
+export function putOnBoard(item: Item, box: Rect, key: string | null = null) {
+  commit((d) => d.put({ ...item, target: null, spot: spotAt(board.layout, box) }), key);
+}
+/** Before someone goes, what lies next to them on the board is tied to someone else. */
+export function loosen(d: Draft, person: Id) {
+  const people = new Map(board.layout.people);
+  people.delete(person);
+  const boxes = placeItems(get().kin.loose, board.layout);
+  for (const i of get().kin.loose) {
+    const box = boxes.get(i.id);
+    if (i.spot?.near === person && box) d.put({ ...i, spot: spotAt({ ...board.layout, people }, box) });
+  }
+}
+
+// ---------------------------------------------------------------- moving around
+
+export const openPage = (id: Id | null) => {
+  const { kin } = get();
+  set({ open: id, ...(kin.person(id) ? { here: id } : {}) });
+};
+export const seek = (id: Id) => {
+  const { focus } = get();
+  // Someone outside the part being shown: show everything again.
+  if (focus !== 'all' && !board.layout.people.has(id)) set({ focus: 'all' });
+  set({ here: id, seek: get().seek + 1 });
+};
+export const setFocus = (focus: Focus, on?: Id) => set({ focus, here: on ?? get().here, open: null, frame: get().frame + 1, whole: false });
+export const showAll = () => set({ frame: get().frame + 1, whole: true });
+export const patchUi = (s: Partial<State>) => set(s);
+
+// ---------------------------------------------------------------- trees
+
+const LAST = 'hestia.tree';
+const remember = (id: Id) => {
+  try {
+    localStorage.setItem(LAST, id);
+  } catch {
+    // Not kept: the first tree opens next time.
+  }
+};
+
+export async function openTree(tree: TreeInfo) {
+  await queue;
+  const recs = new Map((await storage.load(tree.id)).map((r) => [r.id, r]));
+  remember(tree.id);
+  document.title = `${tree.title} — Hestia`;
+  set({ tree, undo: [], redo: [], open: null, viewing: null, here: null, focus: 'all', adding: null, toast: null, frame: get().frame + 1, whole: false });
+  show(recs);
+}
+
+export async function newTree(title: string, recs: readonly Rec[] = []) {
+  const tree: TreeInfo = { id: newId(), title, createdAt: new Date().toISOString(), savedAt: null };
+  await storage.putTree(tree);
+  await storage.write(tree.id, recs.map((r) => ({ id: r.id, before: null, after: r })));
+  set({ trees: await storage.trees() });
+  channel?.postMessage({ tree: tree.id });
+  await openTree(tree);
+  void navigator.storage?.persist?.().catch(() => false);
+}
+export async function editTree(change: Partial<TreeInfo>) {
+  const tree = { ...get().tree!, ...change };
+  await storage.putTree(tree);
+  set({ tree, trees: await storage.trees() });
+  document.title = `${tree.title} — Hestia`;
+  channel?.postMessage({ tree: tree.id });
+}
+export async function dropTree(id: Id) {
+  await queue;
+  await storage.dropTree(id);
+  const trees = await storage.trees();
+  set({ trees });
+  channel?.postMessage({ tree: id });
+  if (trees[0]) await openTree(trees[0]);
+  else await newTree('Ma famille');
+}
+
+/** An incoming tree takes the place of an empty one, or opens next to the others. */
+export async function receive(incoming: Incoming) {
+  const { recs, tree } = get();
+  if (tree && recs.size === 0) {
+    await storage.write(tree.id, incoming.recs.map((r) => ({ id: r.id, before: null, after: r })));
+    await editTree({ title: incoming.title || tree.title });
+    await openTree(get().tree!);
+  } else await newTree(incoming.title || 'Arbre importé', incoming.recs);
+}
+export const openSample = () => receive({ title: 'Famille Vautrin (exemple)', recs: sampleTree(), people: 0, missing: 0 });
+
+export async function start() {
+  const sent = sentTree();
+  if (sent) {
+    storage = new PageStorage(sent.files);
+    useFilesFrom(storage);
+    const tree: TreeInfo = { id: 'sent', title: sent.data.title, createdAt: sent.data.date, savedAt: null };
+    set({ readonly: true, tree, trees: [tree], ready: true });
+    show(new Map(sent.data.recs.map((r) => [r.id, r])));
+    return;
+  }
+  storage = await openStorage();
+  useFilesFrom(storage);
+  let trees = await storage.trees();
+  if (trees.length === 0) {
+    await storage.putTree({ id: newId(), title: 'Ma famille', createdAt: new Date().toISOString(), savedAt: null });
+    trees = await storage.trees();
+  }
+  let last: string | null = null;
+  try {
+    last = localStorage.getItem(LAST);
+  } catch {
+    // Storage refused: open the first one.
+  }
+  set({ trees, lasting: storage.lasting });
+  await openTree(trees.find((t) => t.id === last) ?? trees[0]!);
+  set({ ready: true });
+  void storage.sweep().catch(() => undefined);
+}

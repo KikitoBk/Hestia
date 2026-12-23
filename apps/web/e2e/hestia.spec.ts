@@ -1,0 +1,257 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+const card = (page: Page, name: string) => page.locator('[data-person]').filter({ hasText: name }).first();
+const fiche = (page: Page) => page.getByTestId('fiche');
+
+async function first(page: Page, name = 'Louise', surname = 'Martin') {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Première personne' }).click();
+  await page.getByLabel('Prénom').fill(name);
+  await page.getByLabel('Nom de naissance').fill(surname);
+  await page.getByRole('radio', { name: 'Femme' }).click();
+  await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(card(page, name)).toBeVisible();
+}
+async function add(page: Page, from: string, what: string, given: string) {
+  await card(page, from).hover();
+  await card(page, from).getByRole('button', { name: /Ajouter à partir/ }).click();
+  await page.getByRole('menuitem', { name: what }).click();
+  await page.getByLabel('Prénom').fill(given);
+  await page.keyboard.press('Enter');
+  await expect(card(page, given)).toBeVisible();
+}
+/** Stands once the cards have stopped moving. */
+async function box(page: Page, name: string) {
+  let last = '';
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify(await card(page, name).boundingBox());
+      const still = now === last;
+      last = now;
+      return still;
+    }, { intervals: [120] })
+    .toBe(true);
+  return (await card(page, name).boundingBox())!;
+}
+const copyPicture = (page: Page) =>
+  page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 1000;
+    c.height = 700;
+    const x = c.getContext('2d')!;
+    x.fillStyle = '#c96';
+    x.fillRect(0, 0, 1000, 700);
+    const blob = await new Promise<Blob>((ok) => c.toBlob((b) => ok(b!), 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+  });
+
+test.beforeEach(({ page }) => {
+  page.on('pageerror', (e) => {
+    throw e;
+  });
+});
+
+test('a family builds up, places itself, and is still there after a reload', async ({ page }) => {
+  await first(page);
+  await add(page, 'Louise', 'Un parent', 'Jean');
+  await add(page, 'Louise', 'Un parent', 'Rose');
+  await add(page, 'Louise', 'Un frère, une sœur', 'Pierre');
+  await add(page, 'Louise', 'Un conjoint', 'Karim');
+  await add(page, 'Louise', 'Un enfant', 'Mia');
+  const [louise, jean, rose, pierre, karim, mia] = [await box(page, 'Louise'), await box(page, 'Jean'), await box(page, 'Rose'), await box(page, 'Pierre'), await box(page, 'Karim'), await box(page, 'Mia')];
+  expect(jean.y).toBeLessThan(louise.y);
+  expect(Math.abs(jean.y - rose.y)).toBeLessThan(2);
+  expect(Math.abs(louise.y - pierre.y)).toBeLessThan(2);
+  expect(Math.abs(louise.y - karim.y)).toBeLessThan(2);
+  expect(mia.y).toBeGreaterThan(louise.y);
+
+  await page.reload();
+  await expect(page.locator('[data-person]')).toHaveCount(6);
+  await card(page, 'Mia').click();
+  await expect(fiche(page).getByRole('button', { name: /Louise Martin/ })).toBeVisible();
+  await expect(fiche(page).getByRole('button', { name: /Karim/ })).toBeVisible();
+});
+
+test('someone already in the tree is linked, not made twice', async ({ page }) => {
+  await first(page);
+  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await page.getByLabel('Prénom').fill('Gustave');
+  await page.keyboard.press('Enter');
+  await card(page, 'Louise').hover();
+  await card(page, 'Louise').getByRole('button').click();
+  await page.getByRole('menuitem', { name: 'Un parent' }).click();
+  await page.getByLabel('Prénom').fill('gus');
+  await page.getByRole('dialog').getByRole('button', { name: /Gustave/ }).click();
+  await expect(page.locator('[data-person]')).toHaveCount(2);
+  expect((await box(page, 'Gustave')).y).toBeLessThan((await box(page, 'Louise')).y);
+});
+
+test('a screenshot, a link and a note go into the open page', async ({ page }) => {
+  await first(page);
+  await card(page, 'Louise').click();
+  await copyPicture(page);
+  await page.keyboard.press('Control+V');
+  await expect(fiche(page).getByRole('button', { name: 'Voir l’image' })).toHaveCount(1);
+  await page.evaluate(() => navigator.clipboard.writeText('https://example.org/acte/12'));
+  await page.keyboard.press('Control+V');
+  await expect(fiche(page).getByRole('button', { name: /example\.org/ }).first()).toBeVisible();
+  await fiche(page).getByRole('button', { name: 'Note', exact: true }).click();
+  await expect(page.getByLabel('Texte de la note')).toBeFocused();
+  await page.keyboard.type('Née pendant la moisson.');
+  await page.keyboard.press('Escape');
+  await expect(fiche(page)).toHaveCount(0);
+
+  await page.reload();
+  await expect(card(page, 'Louise').locator('img')).toBeVisible();
+  await card(page, 'Louise').click();
+  await expect(fiche(page).getByLabel('Texte de la note')).toHaveValue('Née pendant la moisson.');
+  await fiche(page).getByRole('button', { name: 'Voir l’image' }).click();
+  await expect(page.getByRole('dialog', { name: 'Document' }).locator('img')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(fiche(page)).toBeVisible();
+});
+
+test('a pdf is kept and shown', async ({ page }) => {
+  await first(page);
+  await card(page, 'Louise').click();
+  const chooser = page.waitForEvent('filechooser');
+  await fiche(page).getByRole('button', { name: 'Image, PDF…' }).click();
+  await (await chooser).setFiles({ name: 'Acte de naissance.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
+  await expect(fiche(page).getByLabel('Titre du document')).toHaveValue('Acte de naissance');
+  await fiche(page).getByRole('button', { name: 'Ouvrir Acte de naissance' }).click();
+  await expect(page.getByRole('dialog', { name: 'Acte de naissance' })).toBeVisible();
+});
+
+test('a marriage and a child link have their own page', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Voir un exemple' }).click();
+  await page.getByRole('button', { name: 'Lien : Marc et Claire' }).click();
+  await expect(fiche(page).getByLabel('Date de l’union')).toHaveValue('16 juin 1990');
+  await fiche(page).getByLabel('Date de l’union').fill('juin 1991');
+  await copyPicture(page);
+  await fiche(page).getByLabel('Lieu de l’union').press('Enter');
+  await page.keyboard.press('Control+V');
+  await expect(fiche(page).getByRole('button', { name: 'Voir l’image' })).toBeVisible();
+  await expect(fiche(page).getByText('Mariage en juin 1991 à La Rochelle')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.locator('.links .hit').filter({ has: page.locator('title', { hasText: 'Hugo, fils de Marc et Claire' }) }).dispatchEvent('click');
+  await fiche(page).getByRole('radio', { name: 'Adoption' }).click();
+  await expect(fiche(page).getByText('Adoption').first()).toBeVisible();
+});
+
+test('notes on the board stay by their person, and can go into a page', async ({ page }) => {
+  await first(page);
+  await page.getByTestId('board').dblclick({ position: { x: 1050, y: 600 } });
+  await expect(page.getByLabel('Texte de la note')).toBeFocused();
+  await page.keyboard.type('Chercher le livret de famille');
+  await page.mouse.click(300, 300);
+  const note = page.locator('[data-item="note"]');
+  await expect(note).toContainText('livret de famille');
+  const [a, p] = [(await note.boundingBox())!, await box(page, 'Louise')];
+  await add(page, 'Louise', 'Un parent', 'Jean');
+  const q = await box(page, 'Louise');
+  const b = (await note.boundingBox())!;
+  expect(Math.abs(b.x - a.x - (q.x - p.x))).toBeLessThan(3);
+
+  await page.mouse.move(b.x + 40, b.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(q.x + 90, q.y + 40, { steps: 8 });
+  await page.mouse.up();
+  await expect(note).toHaveCount(0);
+  await card(page, 'Louise').click();
+  await expect(fiche(page).getByLabel('Texte de la note')).toHaveValue('Chercher le livret de famille');
+});
+
+test('everything can be undone', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Voir un exemple' }).click();
+  await expect(page.locator('[data-person]')).toHaveCount(21);
+  await card(page, 'Marc').click();
+  await fiche(page).getByRole('button', { name: 'Autres actions' }).click();
+  await page.getByRole('menuitem', { name: 'Supprimer cette personne' }).click();
+  await expect(page.locator('[data-person]')).toHaveCount(20);
+  await page.keyboard.press('Control+Z');
+  await expect(page.locator('[data-person]')).toHaveCount(21);
+  await page.keyboard.press('Control+Shift+Z');
+  await expect(page.locator('[data-person]')).toHaveCount(20);
+});
+
+test('only the ancestors, then everyone; and finding someone', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Voir un exemple' }).click();
+  await card(page, 'Léa').click();
+  await fiche(page).getByRole('button', { name: 'Autres actions' }).click();
+  await page.getByRole('menuitemradio', { name: 'Ses ancêtres' }).click();
+  await expect(page.locator('[data-person]')).toHaveCount(9);
+  await page.keyboard.press('Control+K');
+  await page.getByLabel('Nom à chercher').fill('zoe');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-person]')).toHaveCount(21);
+  await expect(card(page, 'Zoé')).toHaveClass(/is-here/);
+});
+
+test('the page for the family opens alone, shows everything and changes nothing', async ({ page, context }, info) => {
+  await first(page, 'Louise');
+  await card(page, 'Louise').click();
+  await fiche(page).getByLabel('Date de naissance').fill('vers 1890');
+  await copyPicture(page);
+  await fiche(page).getByLabel('Lieu de naissance').press('Enter');
+  await page.keyboard.press('Control+V');
+  await fiche(page).getByRole('button', { name: 'Note', exact: true }).click();
+  await expect(page.getByLabel('Texte de la note')).toBeFocused();
+  await page.keyboard.type('</script><b>rien</b>');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Menu de l’arbre' }).click();
+  await page.getByRole('menuitem', { name: 'Partager à la famille' }).click();
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Fabriquer la page' }).click();
+  const file = info.outputPath('famille.html');
+  await (await saved).saveAs(file);
+
+  await context.setOffline(true);
+  const family = await context.newPage();
+  await family.goto(`file://${file}`);
+  await expect(card(family, 'Louise').locator('img')).toBeVisible();
+  await expect(family.getByRole('toolbar')).toHaveCount(0);
+  await card(family, 'Louise').click();
+  await expect(fiche(family).getByLabel('Texte de la note')).toHaveValue('</script><b>rien</b>');
+  await expect(fiche(family).getByLabel('Texte de la note')).not.toBeEditable();
+  await expect(fiche(family).getByLabel('Date de naissance')).toHaveValue('vers 1890');
+});
+
+test('a backup and a GEDCOM bring the tree back', async ({ page }, info) => {
+  await first(page);
+  await card(page, 'Louise').click();
+  await copyPicture(page);
+  await page.keyboard.press('Control+V');
+  await expect(fiche(page).getByRole('button', { name: 'Voir l’image' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  for (const [item, name] of [['Sauvegarder dans un fichier', 'a.hestia'], ['Exporter en GEDCOM', 'a.ged']] as const) {
+    await page.getByRole('button', { name: 'Menu de l’arbre' }).click();
+    const saved = page.waitForEvent('download');
+    await page.getByRole('menuitem', { name: item }).click();
+    await (await saved).saveAs(info.outputPath(name));
+  }
+  expect(readFileSync(info.outputPath('a.ged'), 'utf8')).toContain('1 NAME Louise /Martin/');
+  for (const name of ['a.hestia', 'a.ged']) {
+    await page.getByRole('button', { name: 'Menu de l’arbre' }).click();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('menuitem', { name: 'Importer un arbre' }).click();
+    await (await chooser).setFiles(info.outputPath(name));
+    await expect(page.getByText('1 personne importée.')).toBeVisible();
+    await expect(card(page, 'Louise')).toBeVisible();
+    await expect(card(page, 'Louise').locator('img')).toHaveCount(name === 'a.hestia' ? 1 : 0);
+  }
+  await page.getByRole('button', { name: 'Menu de l’arbre' }).click();
+  await expect(page.getByRole('menuitemradio')).toHaveCount(3);
+});
+
+test('opens without network', async ({ page, context }) => {
+  await first(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(card(page, 'Louise')).toBeVisible();
+});

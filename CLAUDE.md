@@ -1,0 +1,26 @@
+# Hestia — instructions pour l'assistant de développement
+
+## Principes
+
+1. **L'arbre se range tout seul.** Aucune position de personne n'est stockée ; elle se calcule (`packages/model/src/layout.ts`). Seuls les éléments libres du tableau ont une place, mesurée depuis la personne la plus proche.
+2. **Un lien est une chose.** Une union et une filiation sont des enregistrements à part entière, avec leur fiche et leurs documents.
+3. **Rien ne sort de l'appareil** sans que la personne le demande. Le dépôt est public : aucune donnée familiale dedans, exemples inventés seulement.
+4. **Gratuit, hors ligne**, comme Alvéa.
+5. **Fait pour rejoindre Alvéa** : mêmes technos, mêmes jetons de couleur et matières, enregistrements faciles à transformer en objets et relations.
+
+## Conventions
+
+- Code, identifiants et commentaires en anglais ; interface en français.
+- `packages/model` reste pur (ni React, ni stockage) ; toute logique testable y va, avec ses tests.
+- Un arbre est une table d'enregistrements par id : `person`, `union`, `child`, `item` (`types.ts`). Jamais modifiés sur place.
+- Toute écriture passe par `commit` ou `patch` (`state/store.ts`), sur un `Draft` : c'est ce qui permet d'annuler. Des frappes qui se suivent partagent une `key`.
+- Le stockage est derrière l'interface `Storage` (`data/storage.ts`). Passer à un compte ou à la base d'Alvéa = en écrire une autre.
+- Dates : texte (`1892-03`, `~1890`, `1890/1895`, `"texte`), lues et écrites seulement par `when.ts`. Jamais `new Date(...)`.
+- Placement : générations, blocs (couples), ordre (croisements), coordonnées, hauteurs des lignes. Tout changement doit passer le test des familles aléatoires. `readKin` trie par id : le même arbre donne toujours le même dessin.
+- Fichiers : jamais ouverts comme page (`openItem`) ; une adresse ne s'ouvre que par `webUrl`.
+- La page pour la famille est l'app entière dans un seul fichier (`vite.viewer.config.ts`), l'arbre dans `#hestia-data`. `forFamily` décide de ce qui sort.
+- Thème : jetons de `styles.css`, repris d'Alvéa. Les cernes du bois sont le seul ornement.
+
+## Avant de pousser
+
+`pnpm typecheck`, `pnpm test`, `pnpm e2e`.

@@ -1,0 +1,98 @@
+import { FolderInput, Sprout, UserPlus } from 'lucide-react';
+import { useEffect } from 'react';
+import { onPaste } from './board/add';
+import { Board } from './board/Board';
+import { AddPerson } from './components/AddPerson';
+import { FocusBar, importFile, Logo, Tools, TopBar } from './components/Bars';
+import { mainButton, quietButton } from './components/Dialog';
+import { Lightbox } from './components/Lightbox';
+import { Share } from './components/Share';
+import { Fiche } from './fiche/Fiche';
+import { openSample, patchUi, redo, undo, useStore } from './state/store';
+
+export function App() {
+  const { ready, readonly, recs, kin, open, viewing, adding, dialog } = useStore();
+  const people = kin.people.length;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest('input, textarea')) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z') (e.shiftKey ? redo : undo)();
+      else if (key === 'y') redo();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('paste', onPaste);
+    };
+  }, []);
+
+  if (!ready) return <div className="hearth" />;
+  return (
+    <>
+      <div className="hearth" />
+      <main className="absolute inset-0">
+        <Board />
+        {people === 0 && !readonly && <Welcome bare={recs.size === 0} />}
+      </main>
+      <TopBar />
+      <FocusBar />
+      {!readonly && <Tools />}
+      {open && <Fiche id={open} />}
+      {viewing && <Lightbox id={viewing} />}
+      {adding && <AddPerson key={`${adding.role}.${adding.from}`} {...adding} />}
+      {dialog === 'share' && <Share />}
+      <ToastBar />
+    </>
+  );
+}
+
+function Welcome({ bare }: { bare: boolean }) {
+  if (!bare) return null;
+  return (
+    <div className="pointer-events-none absolute inset-0 grid place-items-center px-5 pb-10">
+      <div className="pointer-events-auto max-w-[440px] text-center">
+        <div className="mb-5 flex justify-center">
+          <Logo size={52} />
+        </div>
+        <h2 className="font-display text-[34px] leading-tight font-bold max-sm:text-[28px]">Par qui commence l’arbre ?</h2>
+        <p className="mx-auto mt-3 max-w-[380px] text-[15px] leading-relaxed text-ink-muted">Ajoutez une première personne, vous par exemple. Ses parents, son conjoint et ses enfants viendront se placer tout seuls autour d’elle.</p>
+        <div className="mt-6 flex flex-wrap justify-center gap-2.5">
+          <button type="button" onClick={() => patchUi({ adding: { role: 'alone', from: null } })} className={mainButton}>
+            <UserPlus size={16} /> Première personne
+          </button>
+          <button type="button" onClick={() => void importFile()} className={quietButton}>
+            <FolderInput size={16} /> Importer un arbre
+          </button>
+        </div>
+        <button type="button" onClick={() => void openSample()} className="mt-5 inline-flex items-center gap-2 rounded-lg px-3 py-1.5 font-medium text-ink-muted hover:text-ink">
+          <Sprout size={15} /> Voir un exemple
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ToastBar() {
+  const toast = useStore((s) => s.toast);
+  useEffect(() => {
+    if (!toast || toast.action) return;
+    const t = setTimeout(() => patchUi({ toast: null }), 3500 + toast.text.length * 45);
+    return () => clearTimeout(t);
+  }, [toast]);
+  if (!toast) return null;
+  return (
+    <div role="status" key={toast.id} className="glass-strong animate-pop fixed bottom-20 left-1/2 z-[80] flex w-max max-w-[min(520px,calc(100vw-24px))] -translate-x-1/2 items-center gap-3 rounded-2xl py-2.5 pr-2.5 pl-4">
+      <span className="pr-1.5">{toast.text}</span>
+      {(toast.undo || toast.action) && (
+        <button type="button" onClick={() => (toast.action ? toast.action.run() : undo())} className="shrink-0 rounded-lg px-2.5 py-1 font-semibold text-amber hover:bg-amber-soft">
+          {toast.action?.label ?? 'Annuler'}
+        </button>
+      )}
+    </div>
+  );
+}
