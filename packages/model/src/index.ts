@@ -10,5 +10,6 @@ export * from './layout';
 export * from './shifts';
 export * from './routes';
 export * from './spots';
+export * from './merge';
 export * from './gedcom';
 export * from './sample';

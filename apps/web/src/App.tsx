@@ -7,6 +7,7 @@ import { FocusBar, importFile, Logo, Tools, TopBar } from './components/Bars';
 import { mainButton, quietButton } from './components/Dialog';
 import { Lightbox } from './components/Lightbox';
 import { Share } from './components/Share';
+import { JoinBar, JoinTrees, SamePeople } from './components/Together';
 import { Fiche } from './fiche/Fiche';
 import { closeMap, deviceTrees, isBare, openSample, patchUi, redo, say, takeFromDevice, undo, useStore } from './state/store';
 
@@ -21,7 +22,7 @@ function NoMap() {
 }
 
 export function App() {
-  const { ready, readonly, recs, kin, open, viewing, adding, dialog, view } = useStore();
+  const { ready, readonly, together, recs, kin, open, viewing, adding, dialog, view } = useStore();
   const people = kin.people.length;
 
   useEffect(() => {
@@ -66,10 +67,13 @@ export function App() {
       <TopBar />
       <FocusBar />
       {!readonly && !onMap && <Tools />}
+      {together && !onMap && <JoinBar />}
       {open && <Fiche id={open} />}
       {viewing && <Lightbox id={viewing} />}
       {adding && <AddPerson key={`${adding.role}.${adding.from}`} {...adding} />}
       {dialog === 'share' && <Share />}
+      {dialog === 'join' && <JoinTrees />}
+      {dialog === 'same' && <SamePeople />}
       <ToastBar />
     </>
   );

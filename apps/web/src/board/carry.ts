@@ -1,7 +1,7 @@
-import { branch, fullName, shiftTo, type Id, type Layout, type Person, type Point } from '@hestia/model';
+import { branch, fullName, shiftTo, type Id, type Layout, type Point } from '@hestia/model';
 import type { useReactFlow } from '@xyflow/react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { commit, say, useStore } from '../state/store';
+import { canArrange, putCards, say, useStore } from '../state/store';
 
 /**
  * Moving someone's card. With a mouse it is dragged; under a finger, a drag
@@ -90,7 +90,7 @@ export function useCarry(wrapper: RefObject<HTMLDivElement | null>, flow: Pick<R
       if (grip) return grip.moving ? undefined : drop();
       const on = e.target as HTMLElement;
       const id = on.closest<HTMLElement>('[data-person]')?.dataset.person;
-      if (!id || !e.isPrimary || e.button !== 0 || on.closest('.nodrag') || useStore.getState().readonly) return;
+      if (!id || !e.isPrimary || e.button !== 0 || on.closest('.nodrag') || !canArrange()) return;
       const at = { x: e.clientX, y: e.clientY };
       grip = { id, touch: e.pointerType !== 'mouse', start: at, now: at, grab: at, moving: false, timer: undefined };
       if (grip.touch) grip.timer = setTimeout(lift, HOLD);
@@ -168,7 +168,7 @@ function put(id: Id, shift: Point | null) {
   const by = { x: (shift?.x ?? 0) - (person.shift?.x ?? 0), y: (shift?.y ?? 0) - (person.shift?.y ?? 0) };
   if (by.x === 0 && by.y === 0) return;
   const step = `move.${id}.${Date.now()}`;
-  commit((d) => d.put({ ...person, shift }), step);
+  putCards(new Map([[id, shift]]), step);
   const others = [...branch(kin, id)].filter((p) => p !== id);
   const name = person.given || fullName(person);
   const undoable = { undo: true };
@@ -178,14 +178,17 @@ function put(id: Id, shift: Point | null) {
     action: {
       label: 'Emmener sa branche',
       run: () => {
-        commit((d) => {
-          for (const o of others) {
-            const p = d.get(o) as Person | undefined;
-            if (!p) continue;
-            const to = { x: (p.shift?.x ?? 0) + by.x, y: (p.shift?.y ?? 0) + by.y };
-            d.put({ ...p, shift: to.x === 0 && to.y === 0 ? null : to });
-          }
-        }, step);
+        const now = useStore.getState().kin;
+        putCards(
+          new Map(
+            others.flatMap((o) => {
+              const p = now.person(o);
+              const to = p && { x: (p.shift?.x ?? 0) + by.x, y: (p.shift?.y ?? 0) + by.y };
+              return to ? [[o, to.x === 0 && to.y === 0 ? null : to] as const] : [];
+            }),
+          ),
+          step,
+        );
         say(`${name} et sa branche : ${others.length + 1} cartes déplacées.`, undoable);
       },
     },

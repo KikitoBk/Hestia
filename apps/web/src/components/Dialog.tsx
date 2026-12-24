@@ -1,7 +1,8 @@
 import { X } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
-/** A window over the app: one title, one way out, Escape and a click beside. */
+/** A window over the app: one title, one way out, Escape and a click beside. Out of whatever opened it: a bar lets clicks through and sits under others. */
 export function Dialog({ title, onClose, busy = false, width = 520, children }: { title: string; onClose(): void; busy?: boolean; width?: number; children: ReactNode }) {
   useEffect(() => {
     if (busy) return;
@@ -14,7 +15,7 @@ export function Dialog({ title, onClose, busy = false, width = 520, children }: 
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [busy, onClose]);
-  return (
+  return createPortal(
     <div className="scrim fixed inset-0 z-50 grid place-items-start justify-center overflow-y-auto px-3 py-[8vh]" style={{ gridTemplateColumns: `minmax(0, ${width}px)` }} onMouseDown={() => !busy && onClose()}>
       <section role="dialog" aria-modal aria-label={title} onMouseDown={(e) => e.stopPropagation()} className="glass-strong animate-pop w-full rounded-[22px] p-6 max-sm:p-5">
         <header className="mb-4 flex items-start justify-between gap-4">
@@ -27,7 +28,8 @@ export function Dialog({ title, onClose, busy = false, width = 520, children }: 
         </header>
         {children}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -1,12 +1,12 @@
 import { blankItem, fullName, lifeOnMap, searchPeople, type Focus, type Id } from '@hestia/model';
-import { ChevronDown, ChevronLeft, ClipboardPaste, Cloud, CloudAlert, CloudCheck, CloudUpload, Download, FileDown, FolderInput, FolderPlus, Link2, Map as MapIcon, Maximize, Network, Paperclip, Pencil, Plus, Redo2, Search, Send, StickyNote, Trash2, TreePine, Undo2, UserPlus, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ClipboardPaste, Cloud, CloudAlert, CloudCheck, CloudUpload, Copy, Download, FileDown, FolderInput, FolderPlus, Link2, Map as MapIcon, Maximize, Network, Paperclip, Pencil, Plus, Redo2, Search, Send, StickyNote, Trash2, TreePine, Undo2, UserPlus, UsersRound, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { addFiles, addItems, newFolder, newNote, pasteNow } from '../board/add';
 import { readIncoming, saveBackup, saveGedcom } from '../data/exchange';
 import { canPaste, hostOf, pickFiles, TRIAL } from '../data/files';
 import { LinkForm } from '../fiche/Docs';
 import type { HostStatus } from '../data/host';
-import { ALVEA, closeMap, commit, dropTree, editTree, goToAlvea, isBare, newTree, openMap, openPage, openTree, patchUi, receive, redo, saveTyping, say, seek, setFocus, showAll, theStorage, undo, useStore } from '../state/store';
+import { ALVEA, closeMap, dropTree, putCards, editTree, goToAlvea, isBare, newTree, openMap, openPage, openTree, patchUi, receive, redo, saveTyping, say, seek, setFocus, showAll, theStorage, undo, useStore } from '../state/store';
 import { Dialog } from './Dialog';
 import { Face } from './Face';
 import { Menu, MenuGroup, MenuItem } from './Menu';
@@ -47,7 +47,7 @@ export function Logo({ size = 26 }: { size?: number }) {
 const iconButton = 'grid size-10 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent';
 
 export function TopBar() {
-  const { tree, trees, recs, kin, readonly, lasting, host, hostStatus, view } = useStore();
+  const { tree, trees, recs, kin, readonly, together, lasting, host, hostStatus, view } = useStore();
   const undos = useStore((s) => s.undo.length);
   const redos = useStore((s) => s.redo.length);
   const [renaming, setRenaming] = useState(false);
@@ -77,7 +77,7 @@ export function TopBar() {
         ) : (
           <Logo size={19} />
         )}
-        {readonly ? (
+        {readonly && !together ? (
           <h1 className="font-display truncate px-3 text-[16px] font-semibold">{tree?.title}</h1>
         ) : (
           <Menu
@@ -98,27 +98,44 @@ export function TopBar() {
               };
               return (
                 <>
-                  {!host && <MenuGroup title="Arbres">
+                  <MenuGroup title="Arbres">
                     {trees.map((t) => (
-                      <MenuItem key={t.id} icon={<TreePine size={16} />} checked={t.id === tree?.id} onClick={go(() => t.id !== tree?.id && openTree(t))}>
-                        {t.title}
+                      <MenuItem key={t.id} icon={t.joined ? <UsersRound size={16} /> : <TreePine size={16} />} checked={t.id === tree?.id} onClick={go(() => t.id !== tree?.id && openTree(t))}>
+                        {t.title || 'Arbre sans nom'}
                       </MenuItem>
                     ))}
-                    <MenuItem icon={<Plus size={16} />} onClick={go(() => newTree('Nouvel arbre').then(() => setRenaming(true)))}>
+                    <MenuItem icon={<Plus size={16} />} onClick={go(() => newTree('Nouvel arbre').then(() => !host && setRenaming(true)))}>
                       Nouvel arbre
                     </MenuItem>
-                  </MenuGroup>}
+                    <MenuItem icon={<UsersRound size={16} />} onClick={go(() => patchUi({ dialog: 'join' }))}>
+                      Réunir des arbres
+                    </MenuItem>
+                  </MenuGroup>
                   <MenuGroup title="Cet arbre">
                     <MenuItem icon={<Pencil size={16} />} onClick={go(() => setRenaming(true))}>
                       Renommer
+                    </MenuItem>
+                    {together && (
+                      <MenuItem icon={<UsersRound size={16} />} onClick={go(() => patchUi({ dialog: 'same' }))}>
+                        Personnes en commun
+                      </MenuItem>
+                    )}
+                    <MenuItem
+                      icon={<Copy size={16} />}
+                      disabled={empty}
+                      onClick={go(async () => {
+                        const joined = together !== null;
+                        await newTree(joined ? tree!.title : `${tree!.title || 'Arbre sans nom'} (copie)`, [...recs.values()]);
+                        say(joined ? 'Voici un arbre à part, avec tout le monde. Il ne suit plus les autres.' : 'Voici la copie. Ce que vous y changez ne touche pas l’original.');
+                      })}
+                    >
+                      {together ? 'En faire un arbre à part' : 'Copier l’arbre'}
                     </MenuItem>
                     {kin.people.some((p) => p.shift) && (
                       <MenuItem
                         icon={<Network size={16} />}
                         onClick={go(() => {
-                          commit((d) => {
-                            for (const p of kin.people) if (p.shift) d.put({ ...p, shift: null });
-                          });
+                          putCards(new Map(kin.people.flatMap((p) => (p.shift ? [[p.id, null] as const] : []))));
                           say('L’arbre est rangé.', { undo: true });
                         })}
                       >
@@ -141,7 +158,7 @@ export function TopBar() {
                     <MenuItem icon={<FileDown size={16} />} disabled={empty || TRIAL} onClick={go(() => saveGedcom(tree!.title, recs))}>
                       Exporter en GEDCOM
                     </MenuItem>
-                    {ALVEA && (
+                    {ALVEA && !together && (
                       <MenuItem icon={<CloudUpload size={16} />} onClick={go(goToAlvea)}>
                         {tree?.alvea ? 'Ouvrir dans Alvéa' : 'Sauvegarder dans Alvéa'}
                       </MenuItem>
@@ -152,7 +169,7 @@ export function TopBar() {
                       </MenuItem>
                     )}
                   </MenuGroup>
-                  <MenuItem icon={<FolderInput size={16} />} disabled={Boolean(host) && !empty} onClick={go(importFile)}>
+                  <MenuItem icon={<FolderInput size={16} />} onClick={go(importFile)}>
                     Importer un arbre
                   </MenuItem>
                   {!empty && <p className="px-2.5 pt-1 pb-1 text-[12.5px] text-ink-faint">{TRIAL ? 'Version d’essai : le partage, la sauvegarde et l’export ne marchent que sur le vrai site. N’y mettez pas votre arbre définitif.' : host ? (hostStatus?.text ?? '') : lasting ? `${saved}. L’arbre reste sur cet appareil.` : 'Rien n’est gardé sur cette page : faites une sauvegarde avant de la fermer.'}</p>}
@@ -166,7 +183,7 @@ export function TopBar() {
       <div className={`${glass} pointer-events-auto flex h-12 shrink-0 items-center gap-0.5 rounded-full px-1`}>
         <Finder />
         {host && hostStatus && <HostCloud status={hostStatus} onOpen={() => host.openStatus()} />}
-        {!readonly && (
+        {(!readonly || together) && (
           <>
             <button type="button" aria-label="Annuler" title="Annuler (Ctrl+Z)" disabled={undos === 0} onClick={undo} className={iconButton}>
               <Undo2 size={17} />
@@ -206,7 +223,7 @@ export function TopBar() {
       )}
       {dropping && tree && (
         <Dialog title={`Supprimer « ${tree.title} » ?`} onClose={() => setDropping(false)} width={440}>
-          <p className="text-ink-muted">Les personnes, les notes et les documents de cet arbre seront effacés de cet appareil. C’est définitif, sauf si vous avez une sauvegarde.</p>
+          <p className="text-ink-muted">{together ? 'Seule la réunion est supprimée : les arbres qu’elle montre restent là.' : 'Les personnes, les notes et les documents de cet arbre seront effacés de cet appareil. C’est définitif, sauf si vous avez une sauvegarde.'}</p>
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" onClick={() => setDropping(false)} className="h-10 rounded-xl px-4 font-medium text-ink-muted hover:text-ink">
               Annuler

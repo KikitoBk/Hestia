@@ -2,6 +2,10 @@
 
 Des arbres généalogiques sur un tableau infini. On ajoute les personnes et leurs liens, l'arbre se range tout seul. Un clic sur une personne, un mariage ou une filiation ouvre sa fiche, avec ses dates, ses lieux et ses documents : notes, photos, captures d'écran collées, PDF, liens. On peut aussi poser des notes et des images directement sur le tableau, et ranger le tout dans des dossiers, sur le tableau comme dans une fiche.
 
+Les cartes se déplacent à la main, seules ou avec leur branche, sans perdre le rangement automatique.
+
+Plusieurs arbres peuvent être **réunis** : Hestia les montre comme un seul, reliés par les personnes qu'ils ont en commun, et chacun reste à part. Pratique quand un côté de la famille vient d'ailleurs (MyHeritage, Geneanet…).
+
 Une carte situe les naissances, les mariages et les décès, et montre le parcours d'un ancêtre jour après jour : une guerre, une traversée… Le tracé en pointillé se remplit avec la barre du temps, sur un fond d'aujourd'hui ou sur une carte ancienne. Les étapes se collent sous forme de liste (« 22 août 1914 : Leernes (Belgique) »), ou viennent d'un fichier (CSV, GPX, KML, GeoJSON).
 
 Hestia marche seule, et dans [Alvéa](https://github.com/KikitoBk/Alvea), qui l'embarque comme sous-module git : l'arbre y est sauvegardé sur le compte, synchronisé entre appareils et partageable.

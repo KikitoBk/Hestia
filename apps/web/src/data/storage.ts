@@ -1,4 +1,4 @@
-import { newId, type Change, type Id, type Rec } from '@hestia/model';
+import { isJoined, newId, type Change, type Id, type Rec } from '@hestia/model';
 
 export interface TreeInfo {
   id: Id;
@@ -8,6 +8,8 @@ export interface TreeInfo {
   savedAt: string | null;
   /** It was taken into Alvéa: that copy is the one that goes on. */
   alvea?: boolean;
+  /** It shows other trees together, and holds nobody itself. */
+  joined?: boolean;
 }
 
 /**
@@ -19,9 +21,16 @@ export interface Storage {
   readonly lasting: boolean;
   trees(): Promise<TreeInfo[]>;
   putTree(tree: TreeInfo): Promise<void>;
+  /** A new tree, with these records in it. */
+  create(title: string, recs: readonly Rec[]): Promise<TreeInfo>;
   dropTree(id: Id): Promise<void>;
   load(tree: Id): Promise<Rec[]>;
-  write(tree: Id, changes: readonly Change[]): Promise<void>;
+  /** `people`: how many a joined tree shows, which its own records do not say. */
+  write(tree: Id, changes: readonly Change[], people?: number): Promise<void>;
+  /** Told when one of these trees changes elsewhere than here. Other tabs tell each other by themselves (store.ts). */
+  follow?(trees: readonly Id[], onChange: (tree: Id) => void): void;
+  /** Goes to another tree, where that is more than loading it. */
+  go?(tree: Id): void;
   getFile(key: string): Promise<Blob | null>;
   /** Keeps a file and names it. `of`: the file it is a small picture of. */
   putFile(file: Blob, of?: string): Promise<string>;
@@ -41,6 +50,9 @@ const done = (t: IDBTransaction) =>
   });
 
 const DAY = 86_400_000;
+
+const freshTree = (title: string, recs: readonly Rec[]): TreeInfo => ({ id: newId(), title, createdAt: new Date().toISOString(), savedAt: null, ...(isJoined(recs) ? { joined: true } : {}) });
+const added = (recs: readonly Rec[]): Change[] => recs.map((r) => ({ id: r.id, before: null, after: r }));
 
 class DeviceStorage implements Storage {
   readonly lasting = true;
@@ -65,13 +77,20 @@ class DeviceStorage implements Storage {
     });
   }
 
-  trees() {
-    return ask<TreeInfo[]>(this.db.transaction('trees').objectStore('trees').getAll());
+  async trees() {
+    const all = await ask<TreeInfo[]>(this.db.transaction('trees').objectStore('trees').getAll());
+    return all.sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
   }
   async putTree(tree: TreeInfo) {
     const t = this.db.transaction('trees', 'readwrite');
     t.objectStore('trees').put(tree);
     await done(t);
+  }
+  async create(title: string, recs: readonly Rec[]) {
+    const tree = freshTree(title, recs);
+    await this.putTree(tree);
+    await this.write(tree.id, added(recs));
+    return tree;
   }
   private range(tree: Id) {
     return IDBKeyRange.bound([tree], [tree, []]);
@@ -135,6 +154,12 @@ export class PageStorage implements Storage {
   }
   async putTree(info: TreeInfo) {
     this.all.set(info.id, { info, recs: this.all.get(info.id)?.recs ?? new Map() });
+  }
+  async create(title: string, recs: readonly Rec[]) {
+    const tree = freshTree(title, recs);
+    await this.putTree(tree);
+    await this.write(tree.id, added(recs));
+    return tree;
   }
   async dropTree(id: Id) {
     this.all.delete(id);

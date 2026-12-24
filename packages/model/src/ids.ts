@@ -1,4 +1,4 @@
-import type { Id, Item, Journey, Person, Step, Union } from './types';
+import type { Id, Item, Journey, Person, Same, Source, Step, Union } from './types';
 
 export const newId = (): Id => crypto.randomUUID();
 
@@ -52,3 +52,11 @@ export const blankItem = (init: Partial<Item> & Pick<Item, 'type'>): Item => ({
 
 export const blankStep = (init: Partial<Step> = {}): Step => ({ id: newId(), date: '', place: '', text: '', at: null, ...init });
 export const blankJourney = (init: Partial<Journey> & Pick<Journey, 'person'>): Journey => ({ id: newId(), kind: 'journey', title: '', steps: [], order: Date.now(), ...init });
+
+export const makeSource = (tree: Id, title: string, order: number): Source => ({ id: `source.${tree}`, kind: 'source', tree, title, order });
+/** The same pair is one record, whichever way it was said. */
+export const makeSame = (a: Id, b: Id, yes = true): Same => {
+  const people: [Id, Id] = a < b ? [a, b] : [b, a];
+  return { id: `same.${people.join('.')}`, kind: 'same', people, yes };
+};
+export const putId = (person: Id): Id => `put.${person}`;

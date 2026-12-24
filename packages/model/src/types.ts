@@ -130,7 +130,31 @@ export interface Journey {
   order: number;
 }
 
-export type Rec = Person | Union | ChildLink | Item | Place | Journey;
+/** In a joined tree (merge.ts): one of the trees it shows together. */
+export interface Source {
+  id: Id;
+  kind: 'source';
+  tree: Id;
+  /** Its name when it was last seen, for when it is gone. */
+  title: string;
+  order: number;
+}
+/** In a joined tree: two people of two trees are the same one, or were said not to be. */
+export interface Same {
+  id: Id;
+  kind: 'same';
+  people: [Id, Id];
+  yes: boolean;
+}
+/** In a joined tree: where someone's card was put. Their own tree keeps its own. */
+export interface Put {
+  id: Id;
+  kind: 'put';
+  person: Id;
+  shift: { x: number; y: number };
+}
+
+export type Rec = Person | Union | ChildLink | Item | Place | Journey | Source | Same | Put;
 /** One whole tree: every record by id. Never changed in place. */
 export type Recs = ReadonlyMap<Id, Rec>;
 

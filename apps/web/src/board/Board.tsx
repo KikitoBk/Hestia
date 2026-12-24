@@ -19,6 +19,7 @@ import {
 } from '@hestia/model';
 import { ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, ViewportPortal } from '@xyflow/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { colourOf } from '../components/Together';
 import { board, commit, openPage, patchUi, putOnBoard, say, useStore } from '../state/store';
 import { addAnything, newNote } from './add';
 import { useCarry, type Held } from './carry';
@@ -119,6 +120,7 @@ function Surface() {
   const kin = useStore((s) => s.kin);
   const here = useStore((s) => s.here);
   const locked = useStore((s) => s.readonly);
+  const together = useStore((s) => s.together);
   const writing = useStore((s) => s.writing);
   const frame = useStore((s) => s.frame);
   const seeking = useStore((s) => s.seek);
@@ -162,7 +164,7 @@ function Surface() {
       const people = [...drawn.people].flatMap(([id, at]): PersonNode[] => {
         const person = kin.person(id);
         if (!person) return [];
-        const data = { held: held?.id === id, person, papers: papers(kin, id), here: id === here, kin: lineage?.people.has(id) ?? false, target: over === id, locked };
+        const data = { held: held?.id === id, person, papers: papers(kin, id), here: id === here, kin: lineage?.people.has(id) ?? false, target: over === id, locked, from: together ? [...new Set((together.from.get(id) ?? []).map((o) => colourOf(together, o.tree)))].join(' ') : '' };
         // The same node when nothing about it changed: React Flow then leaves it alone.
         const now = old.get(id);
         if (now?.type === 'person' && now.position === at && Object.entries(data).every(([k, v]) => now.data[k as keyof typeof data] === v)) return [now];
@@ -201,7 +203,7 @@ function Surface() {
       });
       return [...people, ...items];
     });
-  }, [drawn, kin, boxes, here, lineage, over, locked, writing, onResized, setNodes, held?.id]);
+  }, [drawn, kin, boxes, here, lineage, over, locked, writing, onResized, setNodes, held?.id, together]);
 
   // --- camera ---
   const area = useCallback(

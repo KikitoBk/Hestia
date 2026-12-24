@@ -318,7 +318,8 @@ describe('what the family receives', () => {
     const secret = M.blankItem({ type: 'note', target: lea.id, text: 'secret' });
     recs.set(secret.id, secret);
     const out = M.forFamily(recs, { livingDetails: false, board: false });
-    const text = JSON.stringify(out);
+    // An id may hold any four digits in a row.
+    const text = JSON.stringify(out).replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, 'id');
     expect(text).toContain('Léa');
     expect(text).toContain('Tonnelier');
     for (const s of ['secret', '1994', 'Architecte', 'guinguette', 'À vérifier']) expect(text).not.toContain(s);
@@ -663,6 +664,132 @@ describe('cards moved by hand', () => {
           expect(x >= p.x - 0.1 && x <= p.x + M.CARD_W + 0.1 && y >= p.y - 0.1 && y <= p.y + M.CARD_H + 0.1, `${mine[0]!.d} → ${p.x},${p.y}`).toBe(true);
         }
       }
+    }
+  });
+});
+
+describe('trees seen together', () => {
+  const tree = (id: string, recs: M.Recs): M.Part => ({ tree: id, title: id, recs });
+  const own = (...recs: M.Rec[]) => new Map(recs.map((r) => [r.id, r]));
+  const named = (recs: M.Recs, names: Record<string, Partial<M.Person>>) => {
+    const out = new Map(recs);
+    for (const [id, init] of Object.entries(names)) out.set(id, { ...(out.get(id) as M.Person), ...init });
+    return out;
+  };
+  /** Union ids of their own, so that two trees do not share them. */
+  const other = (recs: M.Recs, mark: string) => {
+    const at = (id: string) => (/^u\d/.test(id) ? mark + id : id);
+    return new Map([...recs.values()].map((r) => (r.kind === 'child' ? { ...r, union: at(r.union), id: M.childId(at(r.union), r.child) } : { ...r, id: at(r.id) })).map((r) => [r.id, r as M.Rec]));
+  };
+  /** Father's side: K, his parents P + M, his father's parents. Mother's side: the same three, her parents. */
+  const father = named(family('GP+GM>P', 'P+M>K'), { K: { given: 'Kim', surname: 'Roy', birth: { date: '1995-04-03', place: 'Tours' } }, P: { given: 'Paul', surname: 'Roy', birth: { date: '1960', place: '' } }, M: { given: 'Marie', surname: 'Lebrun' }, GP: { given: 'Louis', surname: 'Roy' }, GM: { given: 'Anne', surname: 'Petit' } });
+  const mother = other(named(family('gp+gm>m,t', 'p+m>k,s'), { k: { given: 'Kim', surname: 'ROY', birth: { date: '1995-04-03', place: 'Tours, Indre-et-Loire, France' } }, p: { given: 'Paul', surname: 'Roy' }, m: { given: 'Marie Jeanne', surname: 'Lebrun', birth: { date: '1962-01-09', place: '' } }, s: { given: 'Sam', surname: 'Roy' }, t: { given: 'Tom', surname: 'Lebrun' }, gp: { given: 'Jules', surname: 'Lebrun' }, gm: { given: 'Rose', surname: 'Morin' } }), 'v');
+  const parts = [tree('father', father), tree('mother', mother)];
+  const all = own(M.makeSame('K', 'k'), M.makeSame('p', 'P'), M.makeSame('M', 'm'));
+
+  it('puts them side by side until someone is in both', () => {
+    const { recs } = M.joinTrees(parts, own());
+    expect(M.readKin(recs).people.length).toBe(12);
+  });
+  it('makes one family of the two, without a double', () => {
+    const { recs, from } = M.joinTrees(parts, all);
+    const kin = M.readKin(recs);
+    expect(kin.people.length).toBe(9);
+    expect(kin.unions.length).toBe(3);
+    expect(kin.parents('K').sort()).toEqual(['M', 'P']);
+    expect(kin.siblings('K')).toEqual(['s']);
+    expect([...M.ancestors(kin, 'K')].sort()).toEqual(['GM', 'GP', 'M', 'P', 'gm', 'gp']);
+    expect(from.get('K')).toEqual([{ tree: 'father', id: 'K' }, { tree: 'mother', id: 'k' }]);
+    expect(kin.person('M')).toMatchObject({ given: 'Marie Jeanne', birth: { date: '1962-01-09' } });
+    expect(kin.person('K')!.birth.place).toBe('Tours, Indre-et-Loire, France');
+    expectSound(recs);
+  });
+  it('leaves the two trees as they are', () => {
+    const before = JSON.stringify([...father, ...mother]);
+    M.joinTrees(parts, all);
+    expect(JSON.stringify([...father, ...mother])).toBe(before);
+  });
+  it('joins the parents of a child known in both, when one tree knows only one of them', () => {
+    const a = family('A+B>C');
+    const b = other(family('b>c,d'), 'v');
+    const { recs } = M.joinTrees([tree('a', a), tree('b', b)], own(M.makeSame('C', 'c'), M.makeSame('B', 'b')));
+    const kin = M.readKin(recs);
+    expect(kin.unions.length).toBe(1);
+    expect(kin.children('A').sort()).toEqual(['C', 'd']);
+  });
+  it('keeps two sets of parents when nothing says they are the same', () => {
+    const { recs } = M.joinTrees(parts, own(M.makeSame('K', 'k')));
+    expect(M.readKin(recs).parents('K').length).toBe(4);
+  });
+  it('says where the trees disagree', () => {
+    const b = named(mother, { p: { given: 'Paul', surname: 'Roy', birth: { date: '1961-02-01', place: '' }, job: 'Marin' } });
+    const { differences, recs } = M.joinTrees([parts[0]!, tree('mother', b)], all);
+    expect(differences.get('P')).toEqual([{ what: 'Naissance', said: [{ tree: 'father', text: '1960' }, { tree: 'mother', text: '1er février 1961' }] }]);
+    expect(recs.get('P')).toMatchObject({ birth: { date: '1960' }, job: 'Marin' });
+    expect(differences.has('K')).toBe(false);
+  });
+  it('takes a tree and its changed copy for the same people', () => {
+    const copy = named(father, { P: { given: 'Paul', surname: 'Roy', job: 'Meunier' } });
+    const { recs } = M.joinTrees([tree('a', father), tree('b', copy)], own());
+    expect(M.readKin(recs).people.length).toBe(5);
+    expect(recs.get('P')).toMatchObject({ job: 'Meunier' });
+    expect(M.guessSame([tree('a', father), tree('b', copy)], own())).toEqual([]);
+  });
+  it('brings notes, documents and journeys along with whom they belong to', () => {
+    const b = new Map<string, M.Rec>(mother);
+    b.set('n', M.blankItem({ id: 'n', type: 'note', target: 'k' }));
+    b.set('w', M.blankItem({ id: 'w', type: 'note', target: 'vu1' }));
+    b.set('j', M.blankJourney({ id: 'j', person: 'm' }));
+    const { recs } = M.joinTrees([parts[0]!, tree('mother', b)], all);
+    const kin = M.readKin(recs);
+    expect(kin.itemsOf('K').map((i) => i.id)).toEqual(['n']);
+    expect(kin.itemsOf('u1').map((i) => i.id)).toEqual(['w']);
+    expect(kin.journeysOf('M').length).toBe(1);
+  });
+  it('keeps its own arrangement of the cards', () => {
+    const moved = named(father, { K: { given: 'Kim', surname: 'Roy', shift: { x: 9, y: 9 } } });
+    const plain = M.joinTrees([tree('father', moved), parts[1]!], all).recs;
+    expect((plain.get('K') as M.Person).shift).toBeNull();
+    const put = M.joinTrees(parts, own(...all.values(), M.putOf('k', { x: 40, y: 0 }))).recs;
+    expect((put.get('K') as M.Person).shift).toEqual({ x: 40, y: 0 });
+  });
+
+  it('finds who is in both, and what says so', () => {
+    const found = M.guessSame(parts, own());
+    expect(found.map((g) => [g.a.id, g.b.id, g.sure])).toEqual([['K', 'k', true], ['M', 'm', false], ['P', 'p', false]]);
+    expect(found[2]!.why).toEqual(expect.arrayContaining(['même nom', 'conjoint : Marie', 'enfant : Kim']));
+    expect(M.guessSame(parts, own(M.makeSame('k', 'K'), M.makeSame('P', 'p', false))).map((g) => g.a.id)).toEqual(['M']);
+  });
+  it.each<[string, Partial<M.Person>, Partial<M.Person>, boolean]>([
+    ['a father and a son', { birth: { date: '1870', place: '' } }, { birth: { date: '1899', place: '' } }, false],
+    ['a year off, and nothing else to say so', { birth: { date: '1870', place: '' } }, { birth: { date: '1871-02-03', place: '' } }, false],
+    ['a year off, and the same village', { birth: { date: '1870', place: 'Dissay' } }, { birth: { date: '1871-02-03', place: 'Dissay (86)' } }, true],
+    ['hidden names', { given: 'Privé' }, { given: 'Privé' }, false],
+    ['one letter apart', { surname: 'Lefebvre' }, { surname: 'Lefèbre', birth: { date: '1870', place: '' } }, false],
+    ['one letter apart, same birth', { surname: 'Lefebvre', birth: { date: '1870-01-02', place: '' } }, { surname: 'Lefèbre', birth: { date: '1870-01-02', place: '' } }, true],
+    ['another family', { surname: 'Roy' }, { surname: 'Morin' }, false],
+    ['a man and a woman', { sex: 'f' }, { sex: 'm' }, false],
+  ])('%s', (_, a, b, want) => {
+    const one = (id: string, init: Partial<M.Person>) => tree(id, new Map([[id, person(id, { given: 'Camille', surname: 'Durand', ...init })]]));
+    expect(M.guessSame([one('a', a), one('b', b)], own()).length > 0).toBe(want);
+  });
+  it('goes back to separate people', () => {
+    const { from } = M.joinTrees(parts, all);
+    expect(M.tiesOf(all, from.get('K')!).map((s) => s.people)).toEqual([['K', 'k']]);
+  });
+  it('is sound whoever is joined with whom', () => {
+    let seed = 5;
+    const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const ids = (recs: M.Recs) => [...recs.values()].filter((r) => r.kind === 'person').map((r) => r.id);
+    const [as, bs] = [ids(father), ids(mother)];
+    for (let round = 0; round < 200; round++) {
+      const ties = Array.from({ length: rnd(6) }, () => M.makeSame(as[rnd(as.length)]!, bs[rnd(bs.length)]!));
+      const { recs } = M.joinTrees(parts, own(...ties));
+      const { kin, layout } = place(recs);
+      expect(layout.people.size).toBe(kin.people.length);
+      for (const l of M.routes(kin, layout)) expect(l.d).not.toMatch(/NaN|undefined/);
+      for (const r of recs.values()) if (r.kind === 'child') expect(kin.person(r.child) && kin.union(r.union)).toBeTruthy();
+      expect(M.importGedcom(M.exportGedcom(recs, 'x')).people).toBe(kin.people.length);
     }
   });
 });

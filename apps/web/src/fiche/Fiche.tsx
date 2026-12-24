@@ -7,9 +7,10 @@ import { Face } from '../components/Face';
 import { DateField, TextField } from '../components/Fields';
 import { Menu, MenuItem } from '../components/Menu';
 import { AddItems, FocusItems } from '../components/Relatives';
+import { InTrees } from '../components/Together';
 import { lifeOf, linkTitle, NATURES, UNION_TYPES, unionLine, unionTitle, yearsOf } from '../components/text';
 import { pickFiles } from '../data/files';
-import { commit, loosen, openMap, openPage, patch, patchUi, say, saveTyping, seek, useStore } from '../state/store';
+import { commit, loosen, openMap, openPage, patch, patchUi, putCards, say, saveTyping, seek, useStore } from '../state/store';
 import { Docs, ItemActions } from './Docs';
 
 /** The page of a person, a union or a child link, over the board. */
@@ -48,7 +49,7 @@ export function Fiche({ id }: { id: Id }) {
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
   }, [id]);
 
-  if (!rec || rec.kind === 'place' || (rec.kind === 'item' && rec.type !== 'folder')) return null;
+  if (!rec || rec.kind === 'place' || rec.kind === 'source' || rec.kind === 'same' || rec.kind === 'put' || (rec.kind === 'item' && rec.type !== 'folder')) return null;
   const title = rec.kind === 'journey' ? rec.title || 'Parcours' : rec.kind === 'item' ? rec.title || 'Dossier' : rec.kind === 'person' ? fullName(rec) : rec.kind === 'union' ? unionTitle(kin, rec) : linkTitle(kin, rec);
   return (
     <div className="scrim fixed inset-0 z-40 grid grid-cols-[minmax(0,1040px)] items-center justify-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -99,7 +100,7 @@ function Actions({ id, rec }: { id: Id; rec: Person | Union | ChildLink | Item }
                   onClick={() => {
                     close();
                     openPage(null);
-                    patch<Person>(id, { shift: null });
+                    putCards(new Map([[id, null]]));
                     seek(id);
                   }}
                 >
@@ -210,6 +211,7 @@ function PersonPage({ person: p, locked }: { person: Person; locked: boolean }) 
 
       <div className="grid gap-x-7 gap-y-6 p-6 pt-2 max-sm:p-4 md:grid-cols-[336px_minmax(0,1fr)]">
         <div className="flex flex-col gap-5">
+          <InTrees id={p.id} />
           {show(p.birth.date, p.birth.place, p.death.date, p.death.place, p.job, p.usedName) && (
             <Section title="Repères">
               {show(p.birth.date, p.birth.place) && (
@@ -496,6 +498,7 @@ function UnionPage({ union: u, locked }: { union: Union; locked: boolean }) {
       <LinkHeader title={unionTitle(kin, u)} line={u.partners.length ? unionLine(u) : 'Frères et sœurs dont les parents ne sont pas renseignés'} people={u.partners} />
       <div className="grid gap-x-7 gap-y-6 p-6 pt-2 max-sm:p-4 md:grid-cols-[336px_minmax(0,1fr)]">
         <div className="flex flex-col gap-5">
+          <InTrees id={u.id} />
           {u.partners.length > 0 && !locked && (
             <Section title="Union">
               <Choice label="Type d’union" value={u.type} options={UNION_TYPES} onChange={(type) => set({ type })} />
