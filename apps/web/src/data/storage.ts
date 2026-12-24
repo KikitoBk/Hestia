@@ -22,7 +22,8 @@ export interface Storage {
   trees(): Promise<TreeInfo[]>;
   putTree(tree: TreeInfo): Promise<void>;
   /** A new tree, with these records in it. */
-  create(title: string, recs: readonly Rec[]): Promise<TreeInfo>;
+  /** `people`: how many it shows, when that is not how many it holds. */
+  create(title: string, recs: readonly Rec[], people?: number): Promise<TreeInfo>;
   dropTree(id: Id): Promise<void>;
   load(tree: Id): Promise<Rec[]>;
   /** `people`: how many a joined tree shows, which its own records do not say. */

@@ -1,4 +1,4 @@
-import { fullName, guessSame, makeSame, makeSource, readKin, searchPeople, tiesOf, type Guess, type Id, type Origin, type Part, type Person } from '@hestia/model';
+import { fullName, guessSame, joinTrees, makeSame, makeSource, readKin, searchPeople, tiesOf, type Guess, type Id, type Origin, type Part, type Person } from '@hestia/model';
 import { FolderInput, Pencil, Search, Split, TriangleAlert, UserRoundSearch, UsersRound } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { readIncoming } from '../data/exchange';
@@ -62,8 +62,9 @@ export function JoinTrees() {
       const parts: Part[] = [];
       for (const t of picked) parts.push({ tree: t.id, title: t.title, recs: new Map((await theStorage().load(t.id)).map((r) => [r.id, r])) });
       const sure = guessSame(parts, new Map()).filter((g) => g.sure);
-      await newTree((title ?? likely).trim() || likely, [...parts.map((p, i) => makeSource(p.tree, p.title, i)), ...sure.map((g) => makeSame(g.a.id, g.b.id))]);
-      patchUi({ dialog: 'same' });
+      const own = [...parts.map((p, i) => makeSource(p.tree, p.title, i)), ...sure.map((g) => makeSame(g.a.id, g.b.id))];
+      const shown = joinTrees(parts, new Map(own.map((r) => [r.id, r] as const))).recs;
+      await newTree((title ?? likely).trim() || likely, own, { dialog: 'same', people: [...shown.values()].filter((r) => r.kind === 'person').length });
     } catch {
       setBusy(false);
       say('Ces arbres n’ont pas pu être réunis.');

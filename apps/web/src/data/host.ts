@@ -110,9 +110,10 @@ export class HostStorage implements Storage {
     this.title = title;
     await this.host.rename(title);
   }
-  async create(title: string, recs: readonly Rec[]): Promise<TreeInfo> {
+  async create(title: string, recs: readonly Rec[], people?: number): Promise<TreeInfo> {
     this.learn(recs);
-    const id = await this.host.create(title, recs.map((r) => ({ id: r.id, before: null, after: r })), summary(recs));
+    const now = summary(recs);
+    const id = await this.host.create(title, recs.map((r) => ({ id: r.id, before: null, after: r })), people === undefined ? now : { ...now, people });
     return { id, title, createdAt: new Date().toISOString(), savedAt: null, ...(isJoined(recs) ? { joined: true } : {}) };
   }
   async dropTree() {}

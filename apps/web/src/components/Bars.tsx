@@ -123,10 +123,9 @@ export function TopBar() {
                     <MenuItem
                       icon={<Copy size={16} />}
                       disabled={empty}
-                      onClick={go(async () => {
+                      onClick={go(() => {
                         const joined = together !== null;
-                        await newTree(joined ? tree!.title : `${tree!.title || 'Arbre sans nom'} (copie)`, [...recs.values()]);
-                        say(joined ? 'Voici un arbre à part, avec tout le monde. Il ne suit plus les autres.' : 'Voici la copie. Ce que vous y changez ne touche pas l’original.');
+                        return newTree(`${tree!.title || 'Arbre sans nom'} (${joined ? 'à part' : 'copie'})`, [...recs.values()], { say: joined ? 'Voici un arbre à part, avec tout le monde. Il ne suit plus les autres.' : 'Voici la copie. Ce que vous y changez ne touche pas l’original.' });
                       })}
                     >
                       {together ? 'En faire un arbre à part' : 'Copier l’arbre'}

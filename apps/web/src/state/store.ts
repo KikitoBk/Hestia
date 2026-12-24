@@ -372,20 +372,27 @@ async function refresh(tree: Id) {
 }
 
 const AT = 'hestia.at';
+/** What to do once in a tree. Kept aside: in Alvéa each tree opens in a page of its own. */
 interface Arrival {
   tree: Id;
-  open: Id;
-  back: { tree: TreeInfo; open: Id };
+  /** Someone's page, and where one came from. */
+  open?: Id;
+  back?: { tree: TreeInfo; open: Id };
+  dialog?: State['dialog'];
+  say?: string;
+}
+function plan(at: Arrival) {
+  try {
+    sessionStorage.setItem(AT, JSON.stringify(at));
+  } catch {
+    // Arrives on the tree, and nothing more.
+  }
 }
 /** From a joined tree to the tree where someone is written, on their page. */
 export function openIn(tree: Id, id: Id, shownAs: Id) {
   const to = get().trees.find((t) => t.id === tree);
   if (!to) return;
-  try {
-    sessionStorage.setItem(AT, JSON.stringify({ tree, open: id, back: { tree: get().tree!, open: shownAs } } satisfies Arrival));
-  } catch {
-    // Arrives on the tree, not on the page.
-  }
+  plan({ tree, open: id, back: { tree: get().tree!, open: shownAs } });
   void openTree(to);
 }
 function arrive(tree: TreeInfo) {
@@ -396,23 +403,28 @@ function arrive(tree: TreeInfo) {
   } catch {
     // Nowhere in particular.
   }
-  if (at?.tree !== tree.id || !get().recs.has(at.open)) return;
+  if (at?.tree !== tree.id) return;
+  if (at.dialog) set({ dialog: at.dialog });
+  if (at.say) say(at.say);
   const { back } = at;
+  if (!at.open || !back || !get().recs.has(at.open)) return;
   set({ here: get().kin.person(at.open) ? at.open : null, seek: get().seek + 1 });
   openPage(at.open);
   say(`Vous êtes dans « ${tree.title} ».`, { action: { label: `Revenir à « ${back.tree.title} »`, run: () => void openTree(back.tree) } });
 }
 
 /** Keeps a tree without going to it. */
-export async function addTree(title: string, recs: readonly Rec[]): Promise<TreeInfo> {
+export async function addTree(title: string, recs: readonly Rec[], people?: number): Promise<TreeInfo> {
   await written();
-  const tree = await storage.create(title, recs);
+  const tree = await storage.create(title, recs, people);
   set({ trees: await storage.trees() });
   channel?.postMessage({ tree: tree.id });
   return tree;
 }
-export async function newTree(title: string, recs: readonly Rec[] = []) {
-  await openTree(await addTree(title, recs));
+export async function newTree(title: string, recs: readonly Rec[] = [], { people, ...then }: Omit<Arrival, 'tree'> & { people?: number } = {}) {
+  const tree = await addTree(title, recs, people);
+  plan({ tree: tree.id, ...then });
+  await openTree(tree);
   void navigator.storage?.persist?.().catch(() => false);
 }
 export async function editTree(change: Partial<TreeInfo>) {
