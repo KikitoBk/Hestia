@@ -590,3 +590,79 @@ Août
     expect(M.schedule(kin.journeys[0]!.steps, (s) => kin.place(s.place)).length).toBe(8);
   });
 });
+
+describe('cards moved by hand', () => {
+  const at = (l: M.Layout, id: string) => l.people.get(id)!;
+  const shifted = (recs: Map<string, M.Rec>, shifts: Record<string, [number, number]>) => {
+    for (const [id, [x, y]] of Object.entries(shifts)) recs.set(id, { ...(recs.get(id) as M.Person), shift: { x, y } });
+    const kin = M.readKin(recs);
+    const auto = M.layoutTree(kin, M.shown(kin, 'all', null));
+    return { kin, auto, layout: M.withShifts(kin, auto) };
+  };
+  /** Where each line starts and ends. */
+  const ends = (d: string) => {
+    const n = d.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number);
+    return [n[0]!, n[1]!, n.at(-2)!, n.at(-1)!] as const;
+  };
+
+  it('changes nothing until someone is moved', () => {
+    const { auto, layout } = shifted(new Map(family('A+B>C,D')), {});
+    expect(layout).toBe(auto);
+  });
+  it('moves that card only, and its links follow', () => {
+    const { kin, auto, layout } = shifted(new Map(family('A+B>C,D')), { C: [-300, 40] });
+    expect(at(layout, 'C')).toEqual({ x: at(auto, 'C').x - 300, y: at(auto, 'C').y + 40 });
+    for (const id of ['A', 'B', 'D']) expect(at(layout, id)).toEqual(at(auto, id));
+    const line = M.routes(kin, layout).find((r) => r.child === 'C')!;
+    const [, , x, y] = ends(line.d);
+    expect(x).toBeCloseTo(at(layout, 'C').x + M.CARD_W / 2);
+    expect(y).toBeCloseTo(at(layout, 'C').y);
+  });
+  it('keeps the way home when the family grows', () => {
+    const { auto, layout } = shifted(new Map(family('A+B>C,D', 'C+E>F,G,H,I')), { C: [70, 30] });
+    expect(at(layout, 'C').x - at(auto, 'C').x).toBe(70);
+  });
+  it('goes back on its row, and to its place, when close', () => {
+    const { auto } = shifted(new Map(family('A+B>C,D')), {});
+    const home = at(auto, 'C');
+    expect(M.shiftTo(auto, auto.people, 'C', { x: home.x + 5, y: home.y - 6 })).toBeNull();
+    expect(M.shiftTo(auto, auto.people, 'C', { x: home.x + 80, y: home.y - 6 })).toEqual({ x: 80, y: 0 });
+    expect(M.shiftTo(auto, auto.people, 'C', { x: home.x + 80, y: at(auto, 'A').y + 4 })).toEqual({ x: 80, y: at(auto, 'A').y - home.y });
+    expect(M.shiftTo(auto, auto.people, 'C', { x: home.x + 80, y: home.y + 33 })).toEqual({ x: 80, y: 33 });
+  });
+  it('knows who hangs from someone', () => {
+    const kin = M.readKin(new Map(family('A+B>C,D', 'C+E>F', 'F+G>H')));
+    expect([...M.branch(kin, 'C')].sort()).toEqual(['C', 'E', 'F', 'G', 'H']);
+    expect([...M.branch(kin, 'D')]).toEqual(['D']);
+  });
+  it('puts a new relative next to someone who was moved', () => {
+    const recs = new Map(family('A+B>C'));
+    recs.set('C', { ...(recs.get('C') as M.Person), shift: { x: 400, y: 0 } });
+    const d = new M.Draft(recs);
+    M.join(d, person('N'), 'child', 'C');
+    expect((d.get('N') as M.Person).shift).toEqual({ x: 400, y: 0 });
+  });
+  it('ties every link to its cards, wherever they are put', () => {
+    let seed = 11;
+    const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const sample = new Map(M.sampleTree().map((r) => [r.id, r]));
+    for (let round = 0; round < 250; round++) {
+      const base = new Map(round % 2 ? sample : family('A+B>C,D,E', 'C+F>G,H', 'C+I>J', 'D+K>L', 'G+L>M'));
+      const ids = [...base.values()].filter((r) => r.kind === 'person').map((r) => r.id);
+      const shifts = Object.fromEntries(Array.from({ length: 1 + rnd(5) }, () => [ids[rnd(ids.length)]!, [rnd(1600) - 800, rnd(900) - 450] as [number, number]]));
+      const { kin, layout } = shifted(base, shifts);
+      const lines = M.routes(kin, layout);
+      for (const l of lines) expect(l.d).not.toMatch(/NaN|undefined|Infinity/);
+      for (const u of kin.unions) {
+        // One line for each child, that ends on the edge of the card.
+        for (const c of kin.childrenOf(u.id)) {
+          const mine = lines.filter((l) => l.kind === 'child' && l.id === c.id);
+          expect(mine.length, `${u.id} ${c.child}`).toBe(1);
+          const [, , x, y] = ends(mine[0]!.d);
+          const p = at(layout, c.child);
+          expect(x >= p.x - 0.1 && x <= p.x + M.CARD_W + 0.1 && y >= p.y - 0.1 && y <= p.y + M.CARD_H + 0.1, `${mine[0]!.d} → ${p.x},${p.y}`).toBe(true);
+        }
+      }
+    }
+  });
+});

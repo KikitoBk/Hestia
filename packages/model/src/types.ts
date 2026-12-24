@@ -32,6 +32,8 @@ export interface Person {
   facts: Fact[];
   /** The image item shown as portrait. */
   portrait: Id | null;
+  /** Moved by hand on the board: how far from the place the tree gives. */
+  shift?: { x: number; y: number } | null;
 }
 
 export type UnionType = 'marriage' | 'pacs' | 'couple';

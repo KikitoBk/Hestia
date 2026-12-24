@@ -6,7 +6,7 @@ import { readIncoming, saveBackup, saveGedcom } from '../data/exchange';
 import { canPaste, hostOf, pickFiles, TRIAL } from '../data/files';
 import { LinkForm } from '../fiche/Docs';
 import type { HostStatus } from '../data/host';
-import { ALVEA, closeMap, dropTree, editTree, goToAlvea, isBare, newTree, openMap, openPage, openTree, patchUi, receive, redo, saveTyping, say, seek, setFocus, showAll, theStorage, undo, useStore } from '../state/store';
+import { ALVEA, closeMap, commit, dropTree, editTree, goToAlvea, isBare, newTree, openMap, openPage, openTree, patchUi, receive, redo, saveTyping, say, seek, setFocus, showAll, theStorage, undo, useStore } from '../state/store';
 import { Dialog } from './Dialog';
 import { Face } from './Face';
 import { Menu, MenuGroup, MenuItem } from './Menu';
@@ -47,7 +47,7 @@ export function Logo({ size = 26 }: { size?: number }) {
 const iconButton = 'grid size-10 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent';
 
 export function TopBar() {
-  const { tree, trees, recs, readonly, lasting, host, hostStatus, view } = useStore();
+  const { tree, trees, recs, kin, readonly, lasting, host, hostStatus, view } = useStore();
   const undos = useStore((s) => s.undo.length);
   const redos = useStore((s) => s.redo.length);
   const [renaming, setRenaming] = useState(false);
@@ -112,6 +112,19 @@ export function TopBar() {
                     <MenuItem icon={<Pencil size={16} />} onClick={go(() => setRenaming(true))}>
                       Renommer
                     </MenuItem>
+                    {kin.people.some((p) => p.shift) && (
+                      <MenuItem
+                        icon={<Network size={16} />}
+                        onClick={go(() => {
+                          commit((d) => {
+                            for (const p of kin.people) if (p.shift) d.put({ ...p, shift: null });
+                          });
+                          say('L’arbre est rangé.', { undo: true });
+                        })}
+                      >
+                        Ranger les cartes déplacées
+                      </MenuItem>
+                    )}
                     <MenuItem icon={<Send size={16} />} disabled={empty || TRIAL} onClick={go(() => patchUi({ dialog: 'share' }))}>
                       Partager à la famille
                     </MenuItem>

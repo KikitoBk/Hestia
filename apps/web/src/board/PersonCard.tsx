@@ -7,14 +7,14 @@ import { Menu } from '../components/Menu';
 import { AddItems, FocusItems } from '../components/Relatives';
 import { yearsOf } from '../components/text';
 
-export type PersonNode = Node<{ person: Person; papers: number; here: boolean; kin: boolean; target: boolean; locked: boolean }, 'person'>;
+export type PersonNode = Node<{ person: Person; papers: number; here: boolean; kin: boolean; target: boolean; locked: boolean; held: boolean }, 'person'>;
 
 export const PersonCard = memo(
   function PersonCard({ data }: NodeProps<PersonNode>) {
-    const { person: p, papers, here, kin, target, locked } = data;
+    const { person: p, papers, here, kin, target, locked, held } = data;
     const years = yearsOf(p);
     return (
-      <div data-person={p.id} className={`person glass-lite relative flex h-full w-full cursor-pointer items-center gap-3 rounded-2xl px-3 ${here ? 'is-here' : ''} ${kin ? 'is-kin' : ''} ${target ? 'is-target' : ''}`}>
+      <div data-person={p.id} className={`person glass-lite relative flex h-full w-full cursor-pointer items-center gap-3 rounded-2xl px-3 ${here ? 'is-here' : ''} ${kin ? 'is-kin' : ''} ${target ? 'is-target' : ''} ${held ? 'is-held' : ''}`}>
         <Face person={p} size={56} />
         <div className="min-w-0 flex-1 leading-tight">
           <p className="font-display truncate text-[17.5px] leading-[1.15] font-semibold">{p.given || (p.surname ? '…' : 'Sans nom')}</p>
@@ -52,6 +52,6 @@ export const PersonCard = memo(
   },
   (a, b) => {
     const [x, y] = [a.data, b.data];
-    return x.person === y.person && x.papers === y.papers && x.here === y.here && x.kin === y.kin && x.target === y.target && x.locked === y.locked;
+    return x.person === y.person && x.papers === y.papers && x.here === y.here && x.kin === y.kin && x.target === y.target && x.locked === y.locked && x.held === y.held;
   },
 );

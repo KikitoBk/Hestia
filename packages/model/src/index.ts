@@ -7,6 +7,7 @@ export * from './itinerary';
 export * from './steps';
 export * from './edit';
 export * from './layout';
+export * from './shifts';
 export * from './routes';
 export * from './spots';
 export * from './gedcom';

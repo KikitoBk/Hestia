@@ -2,7 +2,7 @@
 
 ## Principes
 
-1. **L'arbre se range tout seul.** Aucune position de personne n'est stockée ; elle se calcule (`packages/model/src/layout.ts`). Seuls les éléments libres du tableau ont une place, mesurée depuis la personne la plus proche.
+1. **L'arbre se range tout seul**, et chacun peut y déplacer une carte. Le placement se calcule (`packages/model/src/layout.ts`) ; une carte déplacée ne garde que sa distance à la place calculée (`shift`, décision 0003), jamais une position. Les éléments libres du tableau ont une place mesurée depuis la personne la plus proche.
 2. **Un lien est une chose.** Une union et une filiation sont des enregistrements à part entière, avec leur fiche et leurs documents.
 3. **Rien ne sort de l'appareil** sans que la personne le demande. Le dépôt est public : aucune donnée familiale dedans, exemples inventés seulement.
 4. **Gratuit, hors ligne**, comme Alvéa.
@@ -20,6 +20,7 @@
 - Enregistrer : chaque écriture part tout de suite (jamais de file d'attente), et la frappe en cours est enregistrée quand la page se ferme.
 - Dates : texte (`1892-03`, `~1890`, `1890/1895`, `"texte`), lues et écrites seulement par `when.ts`. Jamais `new Date(...)`.
 - Placement : générations, blocs (couples), ordre (croisements), coordonnées, hauteurs des lignes. Tout changement doit passer le test des familles aléatoires. `readKin` trie par id : le même arbre donne toujours le même dessin.
+- Cartes déplacées (décision 0003) : `withShifts` (pur) pose les cartes et refait les liens des familles touchées ; `board/carry.ts` tient le geste (souris : glisser ; doigt : appui long, sinon le tableau bouge). Seulement quand tout l'arbre est affiché. Rien de ce qui n'a pas bougé ne doit être redessiné : garder les mêmes objets (nœuds, `UnionPlace`).
 - Fichiers : jamais ouverts comme page (`openItem`) ; une adresse ne s'ouvre que par `webUrl`.
 - La page pour la famille est l'app entière dans un seul fichier (`vite.viewer.config.ts`), l'arbre dans `#hestia-data`. `forFamily` décide de ce qui sort.
 - Carte (décision 0002), chargée à la demande (`src/map`, MapLibre seulement par `lazy`) :

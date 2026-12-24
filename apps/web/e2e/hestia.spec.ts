@@ -279,6 +279,106 @@ test('links in a folder have the name one gives them', async ({ page }) => {
   await expect(names.nth(1)).toHaveValue('Acte de mariage');
 });
 
+/** Where the camera is does not matter: distances from Paul, who stays. */
+async function from(page: Page, name: string) {
+  const [a, b] = [await box(page, name), await box(page, 'Paul')];
+  return { x: a.x - b.x, y: a.y - b.y };
+}
+async function carry(page: Page, name: string, dx: number, dy: number) {
+  const b = await box(page, name);
+  await page.mouse.move(b.x + 60, b.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 60 + dx / 2, b.y + 20 + dy / 2, { steps: 4 });
+  await page.mouse.move(b.x + 60 + dx, b.y + 20 + dy, { steps: 4 });
+  await page.mouse.up();
+}
+
+test('a card goes where it is put, alone or with its branch', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Voir un exemple' }).click();
+  const [marc, lea, claire] = [await from(page, 'Marc'), await from(page, 'Léa'), await from(page, 'Claire')];
+  await carry(page, 'Marc', 40, 150);
+  await expect(fiche(page)).toHaveCount(0);
+  let now = await from(page, 'Marc');
+  expect(Math.abs(now.x - marc.x - 40)).toBeLessThan(6);
+  expect(Math.abs(now.y - marc.y - 150)).toBeLessThan(6);
+  expect(Math.abs((await from(page, 'Léa')).y - lea.y)).toBeLessThan(2);
+
+  // Those who hang from him come along; one step to undo.
+  await page.getByRole('button', { name: 'Emmener sa branche' }).click();
+  now = await from(page, 'Léa');
+  expect(Math.abs(now.x - lea.x - 40)).toBeLessThan(6);
+  expect(Math.abs(now.y - lea.y - 150)).toBeLessThan(6);
+  expect(Math.abs((await from(page, 'Claire')).y - claire.y - 150)).toBeLessThan(6);
+
+  await page.reload();
+  expect(Math.abs((await from(page, 'Léa')).y - lea.y - 150)).toBeLessThan(6);
+  // A plain click still opens the page, from where one card goes home.
+  await card(page, 'Léa').click();
+  await fiche(page).getByRole('button', { name: 'Autres actions' }).click();
+  await page.getByRole('menuitem', { name: 'Remettre à sa place dans l’arbre' }).click();
+  expect(Math.abs((await from(page, 'Léa')).y - lea.y)).toBeLessThan(2);
+  await page.getByRole('button', { name: 'Menu de l’arbre' }).click();
+  await page.getByRole('menuitem', { name: 'Ranger les cartes déplacées' }).click();
+  expect(Math.abs((await from(page, 'Marc')).y - marc.y)).toBeLessThan(2);
+  await page.keyboard.press('Control+Z');
+  expect(Math.abs((await from(page, 'Marc')).y - marc.y - 150)).toBeLessThan(6);
+  await page.getByRole('button', { name: 'Menu de l’arbre' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Ranger les cartes déplacées' })).toBeVisible();
+});
+
+test('undoing a branch takes one step, and Escape gives a card up', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Voir un exemple' }).click();
+  const [marc, lea] = [await from(page, 'Marc'), await from(page, 'Léa')];
+  await carry(page, 'Marc', 0, 120);
+  await page.getByRole('button', { name: 'Emmener sa branche' }).click();
+  await page.getByRole('status').getByRole('button', { name: 'Annuler' }).click();
+  expect(Math.abs((await from(page, 'Marc')).y - marc.y)).toBeLessThan(2);
+  expect(Math.abs((await from(page, 'Léa')).y - lea.y)).toBeLessThan(2);
+  const b = await box(page, 'Marc');
+  await page.mouse.move(b.x + 60, b.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 60, b.y + 160, { steps: 5 });
+  await expect(page.locator('.person.is-held')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  expect(Math.abs((await from(page, 'Marc')).y - marc.y)).toBeLessThan(2);
+  await expect(fiche(page)).toHaveCount(0);
+});
+
+test.describe('under a finger', () => {
+  test.use({ hasTouch: true, viewport: { width: 900, height: 800 } });
+  test('a drag moves the board, a long press moves the card, a tap opens it', async ({ page, context }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Voir un exemple' }).click();
+    const cdp = await context.newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number, y?: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: y! }] });
+    const marc = await from(page, 'Marc');
+    const slide = async (wait: number) => {
+      const b = await box(page, 'Marc');
+      const [x, y] = [b.x + b.width / 3, b.y + b.height / 2];
+      await touch('touchStart', x, y);
+      await page.waitForTimeout(wait);
+      for (let i = 1; i <= 6; i++) await touch('touchMove', x - i * 5, y + i * 15);
+      await touch('touchEnd');
+      return b;
+    };
+    const before = await slide(0);
+    const after = await box(page, 'Marc');
+    expect(after.y - before.y).toBeGreaterThan(50);
+    expect(Math.abs((await from(page, 'Marc')).y - marc.y)).toBeLessThan(2);
+
+    const [paul] = [await box(page, 'Paul')];
+    await slide(500);
+    expect((await from(page, 'Marc')).y - marc.y).toBeGreaterThan(70);
+    expect(Math.abs((await box(page, 'Paul')).y - paul.y)).toBeLessThan(2);
+    await expect(fiche(page)).toHaveCount(0);
+    await card(page, 'Marc').tap();
+    await expect(fiche(page)).toBeVisible();
+  });
+});
+
 test('everything can be undone', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Voir un exemple' }).click();

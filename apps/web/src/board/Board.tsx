@@ -10,6 +10,7 @@ import {
   papers,
   placeItems,
   shown,
+  withShifts,
   type Id,
   type Item,
   type Kin,
@@ -20,6 +21,7 @@ import { ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, ViewportPort
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { board, commit, openPage, patchUi, putOnBoard, say, useStore } from '../state/store';
 import { addAnything, newNote } from './add';
+import { useCarry, type Held } from './carry';
 import { ItemCard, type ItemNode } from './ItemCard';
 import { Links } from './Links';
 import { PersonCard, type PersonNode } from './PersonCard';
@@ -40,7 +42,7 @@ const shift = (l: Layout, dx: number, dy: number): Layout => {
 };
 
 /** The placement for these people. Whoever the board turns around stays where they were; the others make room. */
-function usePlacement(kin: Kin): { target: Layout; drawn: Layout } {
+function usePlacement(kin: Kin, held: Held | null): { auto: Layout; target: Layout; drawn: Layout } {
   const focus = useStore((s) => s.focus);
   const here = useStore((s) => s.here);
   const tree = useStore((s) => s.tree?.id);
@@ -53,7 +55,7 @@ function usePlacement(kin: Kin): { target: Layout; drawn: Layout } {
     for (const u of kin.unions) parts.push(u.id, u.partners.join(), u.start.date, kin.childrenOf(u.id).map((c) => c.child + c.nature).join());
     return parts.join('|');
   }, [kin]);
-  const target = useMemo(() => {
+  const auto = useMemo(() => {
     let layout = layoutTree(kin, shown(kin, focus, centre));
     const before = last.current;
     if (before && before.tree === tree) {
@@ -67,6 +69,13 @@ function usePlacement(kin: Kin): { target: Layout; drawn: Layout } {
     return layout;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `here` only says who stays put.
   }, [shape, focus, centre, tree]);
+  // Cards moved by hand, in the whole tree only: a part of it is arranged for itself.
+  const shifts = useMemo(() => kin.people.map((p) => (p.shift ? `${p.id}:${p.shift.x},${p.shift.y}` : '')).join(''), [kin]);
+  const target = useMemo(
+    () => (focus === 'all' ? withShifts(kin, auto, held) : auto),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the rest of the records does not move anyone.
+    [auto, shifts, held],
+  );
 
   const [drawn, setDrawn] = useState(target);
   const from = useRef(target);
@@ -74,7 +83,7 @@ function usePlacement(kin: Kin): { target: Layout; drawn: Layout } {
   useEffect(() => {
     const still = drawnTree.current !== tree || target.people.size > 500 || matchMedia('(prefers-reduced-motion: reduce)').matches;
     drawnTree.current = tree;
-    if (still || from.current === target) {
+    if (still || held || from.current === target) {
       from.current = target;
       setDrawn(target);
       return;
@@ -89,9 +98,9 @@ function usePlacement(kin: Kin): { target: Layout; drawn: Layout } {
       if (t < 1) frame = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(frame);
-  }, [target, tree]);
+  }, [target, tree]); // eslint-disable-line react-hooks/exhaustive-deps
   // While a move is under way, people who just left have no place any more.
-  return { target, drawn: useMemo(() => prune(drawn, kin), [drawn, kin]) };
+  return { auto, target, drawn: useMemo(() => prune(drawn, kin), [drawn, kin]) };
 }
 const prune = (l: Layout, kin: Kin): Layout =>
   [...l.people.keys()].every((id) => kin.person(id)) && [...l.unions.keys()].every((id) => kin.union(id))
@@ -113,10 +122,13 @@ function Surface() {
   const writing = useStore((s) => s.writing);
   const frame = useStore((s) => s.frame);
   const seeking = useStore((s) => s.seek);
-  const { target, drawn } = usePlacement(kin);
-  board.layout = target;
   const flow = useReactFlow<BoardNode>();
   const wrapper = useRef<HTMLDivElement>(null);
+  const layouts = useRef<{ auto: Layout; target: Layout }>({ auto: board.layout, target: board.layout });
+  const held = useCarry(wrapper, flow, layouts);
+  const { auto, target, drawn } = usePlacement(kin, held);
+  layouts.current = { auto, target };
+  board.layout = target;
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const [hover, setHover] = useState<Id | null>(null);
   const [over, setOver] = useState<Id | null>(null);
@@ -150,6 +162,10 @@ function Surface() {
       const people = [...drawn.people].flatMap(([id, at]): PersonNode[] => {
         const person = kin.person(id);
         if (!person) return [];
+        const data = { held: held?.id === id, person, papers: papers(kin, id), here: id === here, kin: lineage?.people.has(id) ?? false, target: over === id, locked };
+        // The same node when nothing about it changed: React Flow then leaves it alone.
+        const now = old.get(id);
+        if (now?.type === 'person' && now.position === at && Object.entries(data).every(([k, v]) => now.data[k as keyof typeof data] === v)) return [now];
         return [
           {
             id,
@@ -159,8 +175,8 @@ function Surface() {
             height: CARD_H,
             draggable: false,
             selectable: false,
-            zIndex: 1,
-            data: { person, papers: papers(kin, id), here: id === here, kin: lineage?.people.has(id) ?? false, target: over === id, locked },
+            zIndex: held?.id === id ? 10 : 1,
+            data,
           },
         ];
       });
@@ -185,7 +201,7 @@ function Surface() {
       });
       return [...people, ...items];
     });
-  }, [drawn, kin, boxes, here, lineage, over, locked, writing, onResized, setNodes]);
+  }, [drawn, kin, boxes, here, lineage, over, locked, writing, onResized, setNodes, held?.id]);
 
   // --- camera ---
   const area = useCallback(

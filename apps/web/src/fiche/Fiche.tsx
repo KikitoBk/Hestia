@@ -1,5 +1,5 @@
 import { blankJourney, fullName, isDead, lifeOnMap, newId, outermost, papers, removeChildLink, removePartner, removePerson, type ChildLink, type Fact, type Id, type Item, type Journey, type Kin, type Person, type Sex, type Union, type UnionEnd } from '@hestia/model';
-import { Camera, ChevronLeft, Ellipsis, Folder, LocateFixed, Map as MapIcon, Plus, Route, Trash2, Unlink, X } from 'lucide-react';
+import { Camera, ChevronLeft, Ellipsis, Folder, LocateFixed, Map as MapIcon, Plus, Route, Trash2, Undo2, Unlink, X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { addFiles } from '../board/add';
 import { Choice } from '../components/Dialog';
@@ -93,6 +93,19 @@ function Actions({ id, rec }: { id: Id; rec: Person | Union | ChildLink | Item }
               >
                 Voir dans l’arbre
               </MenuItem>
+              {rec.shift && (
+                <MenuItem
+                  icon={<Undo2 size={16} />}
+                  onClick={() => {
+                    close();
+                    openPage(null);
+                    patch<Person>(id, { shift: null });
+                    seek(id);
+                  }}
+                >
+                  Remettre à sa place dans l’arbre
+                </MenuItem>
+              )}
               <MenuItem
                 danger
                 icon={<Trash2 size={16} />}

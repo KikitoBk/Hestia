@@ -243,6 +243,9 @@ select.field option { background: #2a1b10; color: var(--color-ink); }
 .person:hover { border-color: rgb(255 226 186 / 0.34); }
 .person.is-kin { border-color: rgb(255 181 71 / 0.5); }
 .person.is-here { border-color: var(--color-amber); box-shadow: inset 0 1px 0 0 rgb(255 243 224 / 0.14), 0 0 0 3px rgb(255 181 71 / 0.18), 0 14px 30px -18px rgb(0 0 0 / 0.9); }
+/* Picked up: it comes off the board. */
+.person { -webkit-touch-callout: none; user-select: none; }
+.person.is-held { cursor: grabbing; border-color: var(--color-wax); transform: scale(1.05); box-shadow: 0 26px 44px -16px rgb(0 0 0 / 0.95); transition: transform 120ms, border-color 150ms; }
 .person.is-target { border-color: var(--color-wax); background: rgb(255 181 71 / 0.22); }
 /* The add button stays out of sight until the card is approached; on touch screens it is always there. */
 .person-add { opacity: 0; transition: opacity 120ms, filter 120ms; }

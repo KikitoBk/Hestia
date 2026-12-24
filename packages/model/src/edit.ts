@@ -59,7 +59,11 @@ export const halfUnion = (kin: Kin, person: Id): Union | undefined => kin.unions
 
 /** Links a person (new or already there) to another one. */
 export function join(draft: Draft, other: Person, role: Role, from: Id | null, options: JoinOptions = {}): void {
-  if (!draft.get(other.id)) draft.put(other);
+  if (!draft.get(other.id)) {
+    // Next to someone who was moved, not where they would have been.
+    const near = from ? draft.get(from) : undefined;
+    draft.put(near?.kind === 'person' && near.shift ? { ...other, shift: near.shift } : other);
+  }
   if (role === 'alone' || !from) return;
   const kin = readKin(draft.now());
   if (role === 'parent') {
