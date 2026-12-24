@@ -1,6 +1,6 @@
 import { blankItem, canMove, contents, moveItem, outermost, spotAt, type Id, type Item, type Kin, type Person } from '@hestia/model';
 import { ClipboardPaste, CornerLeftUp, Ellipsis, ExternalLink, Folder, FolderPlus, GripVertical, Paperclip, Link2, PanelTopOpen, Pencil, StickyNote, Trash2, UserRound } from 'lucide-react';
-import { useState, type DragEvent, type ReactNode } from 'react';
+import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { addAnything, addFiles, addItems, newFolder, pasteNow, sizeOf } from '../board/add';
 import { ItemIcon, openItem, removeItem } from '../board/ItemCard';
 import { FolderFace } from '../components/FolderFace';
@@ -82,8 +82,8 @@ export function Docs({ target, locked }: { target: Id; locked: boolean }) {
         )}
         {linking && (
           <LinkForm
-            onAdd={(url) => {
-              addItems([blankItem({ type: 'link', url, title: hostOf(url) })], target);
+            onAdd={(url, title) => {
+              addItems([blankItem({ type: 'link', url, title })], target);
               setLinking(false);
             }}
           />
@@ -117,21 +117,45 @@ export function Docs({ target, locked }: { target: Id; locked: boolean }) {
           </div>
         ))}
         {files.map((i) => (
-          <div key={i.id} className="relative flex items-center gap-3 rounded-2xl bg-surface-2 p-2.5 pr-11">
-            <button type="button" aria-label={`Ouvrir ${i.title || 'le document'}`} onClick={() => openItem(i)} {...drag(i, locked)} className="shrink-0">
-              <ItemIcon item={i} />
-            </button>
-            <div className="min-w-0 flex-1">
-              <TextField label="Titre du document" value={i.title} onSave={(title) => patch<Item>(i.id, { title })} placeholder={i.type === 'link' ? hostOf(i.url) : 'Document'} readOnly={locked} className="!py-0.5 font-medium" />
-              <button type="button" onClick={() => openItem(i)} className="flex max-w-full items-center gap-1.5 px-2.5 text-[12.5px] text-ink-muted hover:text-amber">
-                <span className="truncate">{i.type === 'link' ? hostOf(i.url) : `${i.type === 'pdf' ? 'Ouvrir le PDF' : 'Enregistrer le fichier'}, ${sizeText(i.size)}`}</span>
-                {i.type === 'link' && <ExternalLink size={12} className="shrink-0" />}
-              </button>
-            </div>
-            {!locked && <ItemMenu item={i} />}
-          </div>
+          <FileRow key={i.id} item={i} locked={locked} />
         ))}
       </Section>
+    </div>
+  );
+}
+
+/** A link, a PDF or another file: its name is written in place, or from the pencil. */
+function FileRow({ item: i, locked }: { item: Item; locked: boolean }) {
+  const row = useRef<HTMLDivElement>(null);
+  const link = i.type === 'link';
+  return (
+    <div className={`relative flex items-center gap-3 rounded-2xl bg-surface-2 p-2.5 ${locked ? '' : 'pr-20'}`}>
+      <button type="button" aria-label={`Ouvrir ${i.title || (link ? hostOf(i.url) : 'le document')}`} onClick={() => openItem(i)} {...drag(i, locked)} className="shrink-0">
+        <ItemIcon item={i} />
+      </button>
+      <div ref={row} className="min-w-0 flex-1">
+        <TextField label={link ? 'Nom du lien' : 'Titre du document'} value={i.title || (locked && link ? hostOf(i.url) : '')} onSave={(title) => patch<Item>(i.id, { title })} placeholder={link ? hostOf(i.url) : 'Document'} readOnly={locked} className="!py-0.5 font-medium" />
+        <button type="button" onClick={() => openItem(i)} className="flex max-w-full items-center gap-1.5 px-2.5 text-[12.5px] text-ink-muted hover:text-amber">
+          <span className="truncate">{link ? hostOf(i.url) : `${i.type === 'pdf' ? 'Ouvrir le PDF' : 'Enregistrer le fichier'}, ${sizeText(i.size)}`}</span>
+          {link && <ExternalLink size={12} className="shrink-0" />}
+        </button>
+      </div>
+      {!locked && (
+        <button
+          type="button"
+          aria-label={`Renommer ${i.title || (link ? hostOf(i.url) : 'le document')}`}
+          title="Renommer"
+          onClick={() => {
+            const field = row.current?.querySelector('input');
+            field?.focus();
+            field?.select();
+          }}
+          className="absolute top-2 right-11 grid size-8 place-items-center rounded-lg text-ink-faint hover:bg-surface-3 hover:text-ink"
+        >
+          <Pencil size={15} />
+        </button>
+      )}
+      {!locked && <ItemMenu item={i} />}
     </div>
   );
 }
@@ -183,7 +207,9 @@ function AddButton({ icon, onClick, children }: { icon: ReactNode; onClick(): vo
   );
 }
 
-export function LinkForm({ onAdd }: { onAdd(url: string): void }) {
+/** An address, and the name to show for it: the site's when none is given. */
+export function LinkForm({ onAdd }: { onAdd(url: string, title: string): void }) {
+  const [name, setName] = useState('');
   const [text, setText] = useState('');
   const [wrong, setWrong] = useState(false);
   return (
@@ -191,15 +217,18 @@ export function LinkForm({ onAdd }: { onAdd(url: string): void }) {
       onSubmit={(e) => {
         e.preventDefault();
         const url = webUrl(/^https?:|^www\./i.test(text.trim()) ? text : `https://${text.trim()}`);
-        if (url && /\./.test(new URL(url).hostname)) onAdd(url);
+        if (url && /\./.test(new URL(url).hostname)) onAdd(url, name.trim() || hostOf(url));
         else setWrong(true);
       }}
     >
-      <div className="flex gap-2">
-        <input autoFocus aria-label="Adresse du lien" value={text} onChange={(e) => (setText(e.target.value), setWrong(false))} placeholder="https://…" inputMode="url" className="field field-box flex-1" />
-        <button type="submit" className="btn-amber rounded-xl px-4 font-semibold">
-          Ajouter
-        </button>
+      <div className="flex flex-col gap-2">
+        <input autoFocus aria-label="Adresse du lien" value={text} onChange={(e) => (setText(e.target.value), setWrong(false))} placeholder="https://…" inputMode="url" className="field field-box" />
+        <div className="flex gap-2">
+          <input aria-label="Nom du lien" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom à afficher (facultatif)" autoComplete="off" className="field field-box min-w-0 flex-1" />
+          <button type="submit" className="btn-amber rounded-xl px-4 font-semibold">
+            Ajouter
+          </button>
+        </div>
       </div>
       {wrong && <p className="mt-1 px-1 text-[13px] text-warning">Cette adresse n’est pas complète.</p>}
     </form>
@@ -255,7 +284,8 @@ function ItemMenu({ item, floating = false, low = false }: { item: Item; floatin
                     onKeyDown={(e) => {
                       const good = webUrl(url);
                       if (e.key !== 'Enter' || !good) return;
-                      patch<Item>(item.id, { url: good });
+                      // A name that was only the old site's would now be wrong.
+                      patch<Item>(item.id, { url: good, ...(item.title === hostOf(item.url) ? { title: hostOf(good) } : {}) });
                       setUrl(null);
                       close();
                     }}

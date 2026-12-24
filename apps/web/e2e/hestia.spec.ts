@@ -240,6 +240,45 @@ test('folders hold pictures and notes, in a page and on the board', async ({ pag
   await expect(loose).toContainText('3 éléments');
 });
 
+test('links in a folder have the name one gives them', async ({ page }) => {
+  await first(page);
+  await card(page, 'Louise').click();
+  await fiche(page).getByRole('button', { name: 'Dossier', exact: true }).click();
+  await page.keyboard.type('Archives');
+  await page.keyboard.press('Enter');
+  const folder = fiche(page);
+  const names = folder.getByLabel('Nom du lien');
+
+  // Named when added, or later.
+  await folder.getByRole('button', { name: 'Lien', exact: true }).click();
+  await folder.getByLabel('Adresse du lien').fill('www.example.org/acte/12');
+  await names.fill('Acte de naissance');
+  await folder.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(names).toHaveValue('Acte de naissance');
+  await expect(folder.getByText('example.org', { exact: true })).toBeVisible();
+  await page.evaluate(() => navigator.clipboard.writeText('https://example.org/acte/13'));
+  await folder.getByRole('button', { name: 'Ouvrir Acte de naissance' }).focus();
+  await page.keyboard.press('Control+V');
+  await expect(names.nth(1)).toHaveValue('example.org');
+  await folder.getByRole('button', { name: 'Renommer example.org' }).click();
+  await page.keyboard.type('Acte de mariage');
+  await page.keyboard.press('Enter');
+
+  // The name stays when the address changes.
+  await folder.getByRole('button', { name: 'Actions', exact: true }).nth(1).click();
+  await page.getByRole('menuitem', { name: 'Modifier l’adresse' }).click();
+  await page.getByRole('menu').getByLabel('Adresse du lien').fill('https://autre.example/14');
+  await page.keyboard.press('Enter');
+  await expect(folder.getByText('autre.example', { exact: true })).toBeVisible();
+  await page.reload();
+  await card(page, 'Louise').click();
+  await expect(fiche(page).getByRole('button', { name: 'Ouvrir le dossier Archives' })).toContainText('Acte de mariage');
+  await fiche(page).getByRole('button', { name: 'Ouvrir le dossier Archives' }).click();
+  await expect(names).toHaveCount(2);
+  await expect(names.nth(0)).toHaveValue('Acte de naissance');
+  await expect(names.nth(1)).toHaveValue('Acte de mariage');
+});
+
 test('everything can be undone', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Voir un exemple' }).click();

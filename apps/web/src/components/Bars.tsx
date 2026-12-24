@@ -317,8 +317,8 @@ export function Tools() {
       {linking && (
         <Dialog title="Lien sur le tableau" onClose={() => setLinking(false)} width={440}>
           <LinkForm
-            onAdd={(url) => {
-              addItems([blankItem({ type: 'link', url, title: hostOf(url) })], null);
+            onAdd={(url, title) => {
+              addItems([blankItem({ type: 'link', url, title })], null);
               setLinking(false);
             }}
           />
