@@ -77,7 +77,7 @@ jobs:
           profile: pixel_tablet
           disable-animations: true
           working-directory: apps/android
-          script: ./gradlew --console=plain :app:connectedDebugAndroidTest || (adb logcat -d -t 300 "*:E" chromium:I; exit 1)
+          script: bash phone.sh
 
   release:
     needs: [windows, android]
