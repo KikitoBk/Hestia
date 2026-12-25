@@ -91,7 +91,7 @@ interface State {
   /** Note of the board being written in. */
   writing: Id | null;
 
-  view: 'tree' | 'map';
+  view: 'tree' | 'map' | 'research';
   /** What the map follows: a journey, or someone's life (`life.` and their id). */
   journey: string | null;
   /** The next touch on the map says where this is. */
@@ -298,7 +298,7 @@ export const openPage = (id: Id | null) => {
 };
 export const seek = (id: Id) => {
   const { focus, view } = get();
-  if (view === 'map') closeMap();
+  if (view !== 'tree') closeMap();
   // Someone outside the part being shown: show everything again.
   if (focus !== 'all' && !board.layout.people.has(id)) set({ focus: 'all' });
   set({ here: id, seek: get().seek + 1 });
@@ -311,11 +311,20 @@ export const lifeId = (journey: string | null): Id | null => (journey?.startsWit
 /** The map, on the whole family or on one journey. The phone's Back button leaves it. */
 export function openMap(journey: string | null = null) {
   if (get().view !== 'map') {
-    if ((history.state as { fiche?: boolean } | null)?.fiche) history.replaceState({ map: true }, '');
+    if ((history.state as { fiche?: boolean } | null)?.fiche || get().view === 'research') history.replaceState({ map: true }, '');
     else history.pushState({ map: true }, '');
   }
   set({ view: 'map', journey, open: null, placing: null, pasting: null });
 }
+/** The archives, read beside the tree. Back leaves them, as it leaves the map. */
+export function openResearch() {
+  if (get().view !== 'research') {
+    if ((history.state as { fiche?: boolean; map?: boolean } | null)?.fiche || get().view === 'map') history.replaceState({ map: true }, '');
+    else history.pushState({ map: true }, '');
+  }
+  set({ view: 'research', journey: null, open: null, viewing: null, placing: null, pasting: null });
+}
+/** Back to the tree, from the map or the archives. */
 export function closeMap() {
   set({ view: 'tree', journey: null, placing: null, pasting: null });
   if ((history.state as { map?: boolean } | null)?.map) history.back();

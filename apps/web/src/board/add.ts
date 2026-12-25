@@ -1,5 +1,6 @@
 import { blankItem, spotAt, type Id, type Item, type Point } from '@hestia/model';
 import { hostOf, takeFile, webUrl } from '../data/files';
+import { cutFrom } from '../research/desk';
 import { board, commit, openPage, patchUi, putOnBoard, say, useStore } from '../state/store';
 
 export const FOLDER = { w: 200, h: 150 };
@@ -86,6 +87,14 @@ export function onPaste(e: ClipboardEvent) {
   if (s.readonly || !e.clipboardData || s.adding || s.dialog || s.viewing) return;
   const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea');
   if (typing && e.clipboardData.files.length === 0) return;
+  if (s.view === 'research' && !s.open) {
+    const picture = [...e.clipboardData.files].find((f) => f.type.startsWith('image/'));
+    if (picture) {
+      e.preventDefault();
+      cutFrom(picture);
+    }
+    return;
+  }
   if (s.view === 'map' && !s.open) {
     // On a journey, what is pasted is a list of steps.
     const text = e.clipboardData.getData('text/plain');

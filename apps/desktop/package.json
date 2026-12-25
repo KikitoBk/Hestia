@@ -1,0 +1,25 @@
+{
+  "name": "@hestia/desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Hestia, avec un navigateur pour lire les archives",
+  "author": "Kilian",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/app.test.mjs",
+    "pack": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "io.github.kikitobk.hestia",
+    "productName": "Hestia",
+    "files": ["src/**"],
+    "directories": { "output": "dist" },
+    "win": { "target": "nsis", "icon": "icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Hestia.exe" }
+  }
+}

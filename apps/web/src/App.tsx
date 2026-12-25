@@ -12,12 +12,20 @@ import { Fiche } from './fiche/Fiche';
 import { closeMap, deviceTrees, isBare, openSample, patchUi, redo, say, takeFromDevice, undo, useStore } from './state/store';
 
 const MapView = lazy(() => import('./map/MapView').catch(() => ({ default: NoMap })));
+const Research = lazy(() => import('./research/Research').then((m) => ({ default: m.Research }), () => ({ default: NoArchives })));
 /** Its files did not come: no network the first time, or a newer version of the site. */
-function NoMap() {
+const NoMap = () => <Missing what="La carte n’a pas pu être chargée." />;
+const NoArchives = () => <Missing what="Les recherches n’ont pas pu s’ouvrir." out />;
+function Missing({ what, out = false }: { what: string; out?: boolean }) {
   return (
-    <p role="alert" className="absolute inset-0 grid place-items-center bg-bg px-8 text-center text-ink-muted">
-      La carte n’a pas pu être chargée. Vérifiez la connexion, puis rechargez la page.
-    </p>
+    <div role="alert" className="absolute inset-0 grid place-content-center justify-items-center gap-4 bg-bg px-8 text-center text-ink-muted">
+      <p>{what} Vérifiez la connexion, puis rechargez la page.</p>
+      {out && (
+        <button type="button" onClick={closeMap} className={quietButton}>
+          Revenir à l’arbre
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -43,19 +51,20 @@ export function App() {
   }, []);
 
   const onMap = view === 'map';
+  const away = view !== 'tree';
   useEffect(() => {
-    if (!onMap) return;
-    // Back leaves the map, unless it only closed a page over it.
+    if (!away) return;
+    // Back leaves the map, or the archives, unless it only closed a page over it.
     const onBack = () => (history.state as { map?: boolean } | null)?.map || closeMap();
     window.addEventListener('popstate', onBack);
     return () => window.removeEventListener('popstate', onBack);
-  }, [onMap]);
+  }, [away]);
 
   if (!ready) return <div className="hearth" />;
   return (
     <>
       <div className="hearth" />
-      <main className="absolute inset-0" inert={onMap}>
+      <main className="absolute inset-0" inert={away}>
         <Board />
         {people === 0 && !readonly && <Welcome bare={isBare(recs)} />}
       </main>
@@ -64,10 +73,18 @@ export function App() {
           <MapView />
         </Suspense>
       )}
-      <TopBar />
-      <FocusBar />
-      {!readonly && !onMap && <Tools />}
-      {together && !onMap && <JoinBar />}
+      {view === 'research' ? (
+        <Suspense fallback={<div className="absolute inset-0 bg-bg" />}>
+          <Research />
+        </Suspense>
+      ) : (
+        <>
+          <TopBar />
+          <FocusBar />
+        </>
+      )}
+      {!readonly && !away && <Tools />}
+      {together && !away && <JoinBar />}
       {open && <Fiche id={open} />}
       {viewing && <Lightbox id={viewing} />}
       {adding && <AddPerson key={`${adding.role}.${adding.from}`} {...adding} />}
@@ -142,6 +159,8 @@ function Welcome({ bare }: { bare: boolean }) {
 function ToastBar() {
   const said = useStore((s) => s.toast);
   const update = useStore((s) => s.update);
+  // The browser is laid over the page: beside it, over the panel.
+  const reading = useStore((s) => s.view === 'research' && !s.open);
   const toast = said ?? (update && { id: 0, text: 'Une nouvelle version de Hestia est prête.', undo: false, action: { label: 'Recharger', run: update } });
   useEffect(() => {
     if (!toast || (toast.action && !toast.undo)) return;
@@ -150,7 +169,7 @@ function ToastBar() {
   }, [toast?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!toast) return null;
   return (
-    <div role="status" key={toast.id} className="glass-strong animate-pop fixed bottom-20 left-1/2 z-[80] flex w-max max-w-[min(520px,calc(100vw-24px))] -translate-x-1/2 items-center gap-3 rounded-2xl py-2.5 pr-2.5 pl-4">
+    <div role="status" key={toast.id} className={`glass-strong animate-pop fixed z-[80] flex w-max ${reading ? 'right-4 bottom-4 max-w-[324px] portrait:max-w-[min(520px,calc(100vw-32px))] max-md:max-w-[calc(100vw-32px)]' : 'bottom-20 left-1/2 max-w-[min(520px,calc(100vw-24px))] -translate-x-1/2'} items-center gap-3 rounded-2xl py-2.5 pr-2.5 pl-4`}>
       <span className="pr-1.5">{toast.text}</span>
       {toast.action && (
         <button type="button" onClick={() => toast.action!.run()} className="shrink-0 rounded-lg px-2.5 py-1 font-semibold text-amber hover:bg-amber-soft">

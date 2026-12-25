@@ -168,6 +168,7 @@ export function removePerson(draft: Draft, id: Id): void {
   const unions = kin.unionsOf(id);
   dropItems(draft, kin, id);
   for (const j of kin.journeysOf(id)) removeJourney(draft, j.id);
+  for (const r of draft.now().values()) if (r.kind === 'search' && r.person === id) draft.drop(r.id);
   for (const l of origins) {
     dropItems(draft, kin, l.id);
     draft.drop(l.id);

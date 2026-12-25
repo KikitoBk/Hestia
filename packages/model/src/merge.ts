@@ -1,4 +1,4 @@
-import { childId, putId } from './ids';
+import { childId, putId, searchId } from './ids';
 import { fullName, readKin, type Kin } from './kin';
 import { shortPlace, slug } from './places';
 import type { Fact, Id, Moment, Person, Put, Rec, Recs, Same, Source, Union } from './types';
@@ -158,6 +158,13 @@ export function joinTrees(parts: readonly Part[], own: Recs): Joined {
         if (!out.has(r.id)) out.set(r.id, { ...r, target: r.target && to(r.target), spot: r.spot && { ...r.spot, near: r.spot.near && to(r.spot.near) } });
       } else if (r.kind === 'journey') {
         if (!out.has(r.id)) out.set(r.id, { ...r, person: to(r.person) });
+      } else if (r.kind === 'register' || r.kind === 'leaf') {
+        if (!out.has(r.id)) out.set(r.id, r);
+      } else if (r.kind === 'search') {
+        const id = searchId(to(r.person), r.year);
+        const known = out.get(id);
+        // Found by one is found, whatever the other missed.
+        if (known?.kind !== 'search' || (!known.found && r.found)) out.set(id, { ...r, id, person: to(r.person) });
       } else if (r.kind === 'place') {
         const known = out.get(r.id);
         if (known?.kind !== 'place' || (known.unsure && !r.unsure)) out.set(r.id, r);

@@ -793,3 +793,91 @@ describe('trees seen together', () => {
     }
   });
 });
+
+describe('registers and censuses', () => {
+  const dated = (date: string, place = '') => ({ date, place });
+  const at = (list: M.Census[], year: number) => list.find((c) => c.year === year);
+  const tree = family('Jean+Anne>Paul,Rose', 'Paul+Lise>Kim') as Map<string, M.Rec>;
+  const put = (id: string, change: Partial<M.Person>) => tree.set(id, { ...(tree.get(id) as M.Person), ...change });
+  put('Jean', { birth: dated('1840', 'Lusignan'), death: dated('1899-05-02', 'Poitiers') });
+  put('Paul', { birth: dated('1866-03-01', 'Poitiers (Vienne)'), death: dated('1925', 'Niort') });
+  put('Rose', { birth: dated('1874', 'Dissay') });
+  put('Kim', { birth: dated('1895-08-09', 'Niort') });
+  const kin = M.readKin(tree);
+  const of = (id: string, recs: M.Recs = tree) => M.censusesFor(recs, M.readKin(recs), id);
+
+  it('lists the censuses of a life, with what is in doubt', () => {
+    expect(of('Paul').map((c) => c.year)).toEqual([1866, 1872, 1876, 1881, 1886, 1891, 1896, 1901, 1906, 1911, 1921]);
+    expect(at(of('Paul'), 1866)!.maybe).toBe(true);
+    expect(at(of('Paul'), 1872)!.maybe).toBe(false);
+    // Nothing is known of Lise but her child.
+    expect(of('Lise').map((c) => c.year)).toEqual([]);
+    expect(of('Kim').at(-1)!.year).toBe(1946);
+    expect(of('nobody')).toEqual([]);
+  });
+  it('says where they most likely lived', () => {
+    expect(at(of('Paul'), 1872)!.place).toBe('Dissay'); // with his parents, where his sister was born
+    expect(at(of('Paul'), 1896)!.place).toBe('Niort');
+    expect(at(of('Rose'), 1896)!.place).toBe('Dissay');
+    expect(M.homeAt(kin, 'Lise', 1896)).toBe('Niort');
+  });
+  it('allows for dates that are not sure', () => {
+    const recs = new Map(tree).set('Paul', { ...(tree.get('Paul') as M.Person), birth: dated('~1870'), death: dated('') });
+    const list = of('Paul', recs);
+    expect(list[0]!.year).toBe(1866);
+    expect(at(list, 1872)!.maybe).toBe(true);
+    expect(at(list, 1886)!.maybe).toBe(false);
+    expect(at(list, 1946)!.maybe).toBe(true);
+  });
+  it('keeps what came of a search, and forgets it with the person', () => {
+    const draft = new M.Draft(tree);
+    M.saySearch(draft, 'Paul', 1896, true, { register: 'r', page: 12 });
+    M.saySearch(draft, 'Paul', 1901, false);
+    let recs = draft.now();
+    expect(at(of('Paul', recs), 1896)!.search).toMatchObject({ found: true, page: 12 });
+    expect(at(of('Paul', recs), 1901)!.search!.found).toBe(false);
+    const again = new M.Draft(recs);
+    M.saySearch(again, 'Paul', 1901, null);
+    expect(at(of('Paul', again.now()), 1901)!.search).toBeUndefined();
+    const gone = new M.Draft(recs);
+    M.removePerson(gone, 'Paul');
+    recs = gone.now();
+    expect([...recs.values()].some((r) => r.kind === 'search')).toBe(false);
+  });
+  it('marks pages, and grows with them', () => {
+    const r = M.blankRegister({ id: 'r', title: 'Niort 1896', date: '1896', pages: 10 });
+    const draft = new M.Draft(new Map([['r', r as M.Rec]]));
+    M.markLeaf(draft, 'r', 4, { state: 'again', text: 'Roy' });
+    M.markLeaf(draft, 'r', 4, { state: 'found', url: 'https://x.fr/4' });
+    M.markLeaf(draft, 'r', 12, {});
+    const recs = draft.now();
+    expect(M.leavesOf(recs, 'r').map((l) => [l.page, l.state, l.text])).toEqual([[4, 'found', 'Roy'], [12, 'seen', '']]);
+    expect((recs.get('r') as M.Register).pages).toBe(12);
+    expect(M.censusOf(r)).toBe(1896);
+    expect(M.censusOf({ ...r, date: '1897' })).toBe(null);
+    expect(M.censusOf({ ...r, type: 'civil' })).toBe(null);
+    const undo = new M.Draft(recs);
+    M.markLeaf(undo, 'r', 4, { state: null });
+    expect(M.leafAt(undo.now(), 'r', 4)).toBeUndefined();
+    M.removeRegister(undo, 'r');
+    expect(undo.now().size).toBe(0);
+  });
+  it.each([
+    ['Niort - Recensement de population 1896 - 6 M 123 | Archives', 'census', '1896', 'Niort'],
+    ['Listes nominatives, Poitiers, 1872', 'census', '1872', 'Poitiers (Vienne)'],
+    ['Dissay. Naissances 1873-1882 (9 E 95/12)', 'civil', '1873/1882', 'Dissay'],
+    ['Visionneuse', 'other', '', ''],
+    ['Tables décennales 1883-1892', 'civil', '1883/1892', ''],
+  ])('reads “%s”', (title, type, date, place) => {
+    expect(M.readTitle(title, ['Niort', 'Poitiers (Vienne)', 'Dissay'])).toEqual({ type, date, place });
+  });
+  it('goes into a joined tree, once per person and census', () => {
+    const [a, b] = [new M.Draft(tree), new M.Draft(new Map([['paul', person('paul') as M.Rec]]))];
+    M.saySearch(a, 'Paul', 1896, false);
+    M.saySearch(b, 'paul', 1896, true);
+    const same = M.makeSame('Paul', 'paul');
+    const { recs } = M.joinTrees([{ tree: 'a', title: 'A', recs: a.now() }, { tree: 'b', title: 'B', recs: b.now() }], new Map([[same.id, same]]));
+    const searches = [...recs.values()].filter((r) => r.kind === 'search');
+    expect(searches).toMatchObject([{ person: 'Paul', year: 1896, found: true }]);
+  });
+});

@@ -1,12 +1,12 @@
 import { blankItem, fullName, lifeOnMap, searchPeople, type Focus, type Id } from '@hestia/model';
-import { ChevronDown, ChevronLeft, ClipboardPaste, Cloud, CloudAlert, CloudCheck, CloudUpload, Copy, Download, FileDown, FolderInput, FolderPlus, Link2, Map as MapIcon, Maximize, Network, Paperclip, Pencil, Plus, Redo2, Search, Send, StickyNote, Trash2, TreePine, Undo2, UserPlus, UsersRound, X } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronLeft, ClipboardPaste, Cloud, CloudAlert, CloudCheck, CloudUpload, Copy, Download, FileDown, FolderInput, FolderPlus, Link2, Map as MapIcon, Maximize, Network, Paperclip, Pencil, Plus, Redo2, Search, Send, StickyNote, Trash2, TreePine, Undo2, UserPlus, UsersRound, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { addFiles, addItems, newFolder, newNote, pasteNow } from '../board/add';
 import { readIncoming, saveBackup, saveGedcom } from '../data/exchange';
 import { canPaste, hostOf, pickFiles, TRIAL } from '../data/files';
 import { LinkForm } from '../fiche/Docs';
 import type { HostStatus } from '../data/host';
-import { ALVEA, closeMap, dropTree, putCards, editTree, goToAlvea, isBare, newTree, openMap, openPage, openTree, patchUi, receive, redo, saveTyping, say, seek, setFocus, showAll, theStorage, undo, useStore } from '../state/store';
+import { ALVEA, closeMap, dropTree, putCards, editTree, goToAlvea, isBare, newTree, openMap, openResearch, openPage, openTree, patchUi, receive, redo, saveTyping, say, seek, setFocus, showAll, theStorage, undo, useStore } from '../state/store';
 import { Dialog } from './Dialog';
 import { Face } from './Face';
 import { Menu, MenuGroup, MenuItem } from './Menu';
@@ -198,6 +198,11 @@ export function TopBar() {
         {!empty && (
           <button type="button" onClick={() => (view === 'map' ? closeMap() : openMap())} title={view === 'map' ? 'Revenir à l’arbre' : 'Voir la famille sur la carte'} className="ml-0.5 flex h-10 shrink-0 items-center gap-2 rounded-full bg-ink/[0.07] px-3.5 font-semibold transition-colors hover:bg-ink/[0.13]">
             {view === 'map' ? <Network size={16} /> : <MapIcon size={16} />} {view === 'map' ? 'Arbre' : 'Carte'}
+          </button>
+        )}
+        {!empty && !readonly && view === 'tree' && (
+          <button type="button" aria-label="Recherches" onClick={() => openResearch()} title="Lire les archives et suivre les recherches" className="ml-0.5 flex h-10 shrink-0 items-center gap-2 rounded-full bg-ink/[0.07] px-3.5 font-semibold transition-colors hover:bg-ink/[0.13]">
+            <BookOpen size={16} /> <span className="max-sm:hidden">Recherches</span>
           </button>
         )}
       </div>

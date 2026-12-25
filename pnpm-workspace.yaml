@@ -1,3 +1,5 @@
 packages:
   - "apps/*"
+  # An app of its own, installed with npm: the site does not need Electron.
+  - "!apps/desktop"
   - "packages/*"

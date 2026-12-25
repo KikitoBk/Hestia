@@ -6,6 +6,8 @@ Les cartes se déplacent à la main, seules ou avec leur branche, sans perdre le
 
 Plusieurs arbres peuvent être **réunis** : Hestia les montre comme un seul, reliés par les personnes qu'ils ont en commun, et chacun reste à part. Pratique quand un côté de la famille vient d'ailleurs (MyHeritage, Geneanet…).
 
+Les archives se lisent **dans** Hestia : un navigateur intégré (application Windows et Android), des registres ouverts côte à côte, les pages déjà vues, un morceau découpé qui va dans la fiche de la personne, et la liste des recensements où la chercher.
+
 Une carte situe les naissances, les mariages et les décès, et montre le parcours d'un ancêtre jour après jour : une guerre, une traversée… Le tracé en pointillé se remplit avec la barre du temps, sur un fond d'aujourd'hui ou sur une carte ancienne. Les étapes se collent sous forme de liste (« 22 août 1914 : Leernes (Belgique) »), ou viennent d'un fichier (CSV, GPX, KML, GeoJSON).
 
 Hestia marche seule, et dans [Alvéa](https://github.com/KikitoBk/Alvea), qui l'embarque comme sous-module git : l'arbre y est sauvegardé sur le compte, synchronisé entre appareils et partageable.

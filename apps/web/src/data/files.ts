@@ -1,5 +1,6 @@
 import { blankItem, type Item, type ItemType } from '@hestia/model';
 import { useEffect, useState } from 'react';
+import { shell } from './shell';
 import type { Storage } from './storage';
 
 /** Pictures, PDFs and other files: turned into items, read back as addresses the page can show. */
@@ -103,6 +104,16 @@ export async function lighter(file: Blob): Promise<Blob> {
 }
 
 export async function download(blob: Blob, name: string) {
+  if (shell?.platform === 'android') {
+    // There, a page cannot hand over a file by itself.
+    const data = await new Promise<string>((ok, no) => {
+      const r = new FileReader();
+      r.onload = () => ok((r.result as string).slice((r.result as string).indexOf(',') + 1));
+      r.onerror = () => no(r.error);
+      r.readAsDataURL(blob);
+    });
+    return void (await shell.save(name, blob.type, data));
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;

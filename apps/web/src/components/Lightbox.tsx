@@ -1,13 +1,15 @@
 import type { Id, Item } from '@hestia/model';
-import { ChevronLeft, ChevronRight, Download, ExternalLink, X } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Download, ExternalLink, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { downloadItem, useFileUrl } from '../data/files';
+import { cutTitle, openOrigin } from '../research/desk';
 import { patchUi, useStore } from '../state/store';
 
 /** A picture or a PDF, on the whole screen. Arrows go through the pictures of the same page. */
 export function Lightbox({ id }: { id: Id }) {
   const kin = useStore((s) => s.kin);
   const item = useStore((s) => s.recs.get(id)) as Item | undefined;
+  const readonly = useStore((s) => s.readonly);
   const url = useFileUrl(item?.blob);
   const album = item?.type === 'image' ? (item.target ? kin.itemsOf(item.target) : kin.loose).filter((i) => i.type === 'image') : [];
   const at = album.findIndex((i) => i.id === id);
@@ -31,6 +33,11 @@ export function Lightbox({ id }: { id: Id }) {
     <div role="dialog" aria-modal aria-label={item.title || 'Document'} className="animate-fade-in fixed inset-0 z-[60] flex flex-col bg-[#0a0603]/95">
       <header className="flex items-center gap-2 p-3">
         <p className="min-w-0 flex-1 truncate px-2 font-medium">{item.title}</p>
+{item.origin && !readonly && (
+          <button type="button" title={cutTitle(item.origin)} onClick={() => openOrigin(item.origin!)} className="glass-strong flex h-11 shrink-0 items-center gap-2 rounded-full px-4 font-semibold text-ink-muted hover:text-ink">
+            <BookOpen size={16} /> <span className="max-sm:hidden">Revoir dans le registre</span>
+          </button>
+        )}
         <button type="button" aria-label="Enregistrer" title="Enregistrer" onClick={() => void downloadItem(item)} className={round}>
           <Download size={17} />
         </button>

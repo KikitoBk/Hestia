@@ -96,6 +96,17 @@ export interface Item {
   w: number;
   h: number;
   order: number;
+  /** Cut out of a register: where it comes from, told in full so that it holds without the register. */
+  origin?: Origins;
+}
+
+/** A page of a register read online. */
+export interface Origins {
+  register: Id | null;
+  /** The register's name when it was cut. */
+  title: string;
+  page: number | null;
+  url: string;
 }
 
 export interface GeoPoint {
@@ -154,7 +165,49 @@ export interface Put {
   shift: { x: number; y: number };
 }
 
-export type Rec = Person | Union | ChildLink | Item | Place | Journey | Source | Same | Put;
+export type RegisterType = 'census' | 'civil' | 'other';
+
+/** A register read online, page after page: a census, the births of a village… */
+export interface Register {
+  id: Id;
+  kind: 'register';
+  title: string;
+  type: RegisterType;
+  url: string;
+  place: string;
+  /** A date of when.ts: the year of a census, the span of a parish book. */
+  date: string;
+  /** How many pages it has, when known. */
+  pages: number | null;
+  order: number;
+}
+
+export type LeafState = 'seen' | 'again' | 'found';
+/** What was made of one page of a register. */
+export interface Leaf {
+  id: Id;
+  kind: 'leaf';
+  register: Id;
+  page: number;
+  state: LeafState;
+  /** Names seen there, or anything else to remember. */
+  text: string;
+  /** Its own address, on the sites that give one to each page. */
+  url: string;
+}
+
+/** Someone looked for in one census. Not there at all: not looked for yet. */
+export interface Search {
+  id: Id;
+  kind: 'search';
+  person: Id;
+  year: number;
+  found: boolean;
+  register: Id | null;
+  page: number | null;
+}
+
+export type Rec = Person | Union | ChildLink | Item | Place | Journey | Source | Same | Put | Register | Leaf | Search;
 /** One whole tree: every record by id. Never changed in place. */
 export type Recs = ReadonlyMap<Id, Rec>;
 

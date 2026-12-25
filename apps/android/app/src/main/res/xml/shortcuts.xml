@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@mipmap/icon"
+        android:shortcutId="where"
+        android:shortcutLongLabel="@string/where"
+        android:shortcutShortLabel="@string/where">
+        <intent
+            android:action="hestia.app.WHERE"
+            android:targetClass="hestia.app.MainActivity"
+            android:targetPackage="io.github.kikitobk.hestia" />
+    </shortcut>
+</shortcuts>

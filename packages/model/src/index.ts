@@ -13,3 +13,4 @@ export * from './spots';
 export * from './merge';
 export * from './gedcom';
 export * from './sample';
+export * from './registers';

@@ -1,5 +1,5 @@
-import { blankJourney, fullName, isDead, lifeOnMap, newId, outermost, papers, removeChildLink, removePartner, removePerson, type ChildLink, type Fact, type Id, type Item, type Journey, type Kin, type Person, type Sex, type Union, type UnionEnd } from '@hestia/model';
-import { Camera, ChevronLeft, Ellipsis, Folder, LocateFixed, Map as MapIcon, Plus, Route, Trash2, Undo2, Unlink, X } from 'lucide-react';
+import { blankJourney, censusesFor, fullName, isDead, lifeOnMap, newId, outermost, papers, removeChildLink, removePartner, removePerson, type ChildLink, type Fact, type Id, type Item, type Journey, type Kin, type Person, type Sex, type Union, type UnionEnd } from '@hestia/model';
+import { BookOpen, Camera, ChevronLeft, Ellipsis, Folder, LocateFixed, Map as MapIcon, Plus, Route, Trash2, Undo2, Unlink, X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { addFiles } from '../board/add';
 import { Choice } from '../components/Dialog';
@@ -11,6 +11,7 @@ import { InTrees } from '../components/Together';
 import { lifeOf, linkTitle, NATURES, UNION_TYPES, unionLine, unionTitle, yearsOf } from '../components/text';
 import { pickFiles } from '../data/files';
 import { commit, loosen, openMap, openPage, patch, patchUi, putCards, say, saveTyping, seek, useStore } from '../state/store';
+import { researchOn } from '../research/desk';
 import { Docs, ItemActions } from './Docs';
 
 /** The page of a person, a union or a child link, over the board. */
@@ -49,7 +50,7 @@ export function Fiche({ id }: { id: Id }) {
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
   }, [id]);
 
-  if (!rec || rec.kind === 'place' || rec.kind === 'source' || rec.kind === 'same' || rec.kind === 'put' || (rec.kind === 'item' && rec.type !== 'folder')) return null;
+  if (rec?.kind !== 'person' && rec?.kind !== 'union' && rec?.kind !== 'child' && rec?.kind !== 'journey' && !(rec?.kind === 'item' && rec.type === 'folder')) return null;
   const title = rec.kind === 'journey' ? rec.title || 'Parcours' : rec.kind === 'item' ? rec.title || 'Dossier' : rec.kind === 'person' ? fullName(rec) : rec.kind === 'union' ? unionTitle(kin, rec) : linkTitle(kin, rec);
   return (
     <div className="scrim fixed inset-0 z-40 grid grid-cols-[minmax(0,1040px)] items-center justify-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -312,10 +313,33 @@ function PersonPage({ person: p, locked }: { person: Person; locked: boolean }) 
           </Section>
 
           <OnMap person={p} locked={locked} />
+          {!locked && <InRegisters person={p} />}
         </div>
         <Docs target={p.id} locked={locked} />
       </div>
     </>
+  );
+}
+
+/** The censuses they should be in, and how many were found. */
+function InRegisters({ person: p }: { person: Person }) {
+  const kin = useStore((s) => s.kin);
+  const recs = useStore((s) => s.recs);
+  const all = censusesFor(recs, kin, p.id);
+  if (all.length === 0) return null;
+  const found = all.filter((c) => c.search?.found).length;
+  return (
+    <Section title="Recherches">
+      <button type="button" onClick={() => researchOn(p.id)} className="flex items-center gap-3 rounded-xl p-1.5 pr-3 text-left hover:bg-surface-2">
+        <span className="grid size-[34px] shrink-0 place-items-center rounded-[11px] bg-amber-soft text-amber">
+          <BookOpen size={17} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">Recensements</span>
+          <span className="block text-[13px] text-ink-faint">{found ? `${found} trouvé${found > 1 ? 's' : ''} sur ${all.length}` : `${all.length} où chercher`}</span>
+        </span>
+      </button>
+    </Section>
   );
 }
 

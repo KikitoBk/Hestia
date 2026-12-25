@@ -1,4 +1,4 @@
-import type { Id, Item, Journey, Person, Same, Source, Step, Union } from './types';
+import type { Id, Item, Journey, Person, Register, Same, Source, Step, Union } from './types';
 
 export const newId = (): Id => crypto.randomUUID();
 
@@ -60,3 +60,8 @@ export const makeSame = (a: Id, b: Id, yes = true): Same => {
   return { id: `same.${people.join('.')}`, kind: 'same', people, yes };
 };
 export const putId = (person: Id): Id => `put.${person}`;
+
+export const blankRegister = (init: Partial<Register> = {}): Register => ({ id: newId(), kind: 'register', title: '', type: 'census', url: '', place: '', date: '', pages: null, order: Date.now(), ...init });
+/** One per page, and one per person and census: said twice, it is still one thing. */
+export const leafId = (register: Id, page: number): Id => `leaf.${register}.${page}`;
+export const searchId = (person: Id, year: number): Id => `search.${person}.${year}`;
