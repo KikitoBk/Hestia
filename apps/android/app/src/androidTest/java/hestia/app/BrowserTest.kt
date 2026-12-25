@@ -126,8 +126,9 @@ class BrowserTest {
         ask("type", "{ tab: 'a', text: '7' }")
         tabAt("page=7")
 
-        // Another window is another tab of the app.
-        ask("run", "{ tab: 'a', script: 'document.getElementById(\"new\").click()' }")
+        // Another window is another tab of the app: when a hand asks for it, here with Enter on the link.
+        ask("run", "{ tab: 'a', script: 'document.getElementById(\"new\").focus()' }")
+        ask("type", "{ tab: 'a', text: '' }")
         val asked = until("the link is lost") {
             val all = JSONArray(js("JSON.stringify(events.filter((e) => e.kind === 'popup'))").toString())
             if (all.length() > 0) all.getJSONObject(0) else null
